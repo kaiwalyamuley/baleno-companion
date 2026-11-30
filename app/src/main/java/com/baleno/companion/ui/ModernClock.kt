@@ -51,11 +51,15 @@ import com.baleno.companion.util.Fmt
 @Composable
 fun DashboardClock(now: Long, compact: Boolean) {
     val style by BalenoApp.repo.settings.collectAsState()
-    if (style.clockStyle == "flip") {
-        if (compact) FlipClock(now, digitWidth = 44.dp, digitHeight = 62.dp, fontSize = 36.sp)
+    when (style.clockStyle) {
+        "flip" -> if (compact) FlipClock(now, digitWidth = 44.dp, digitHeight = 62.dp, fontSize = 36.sp)
         else FlipClock(now, digitWidth = 58.dp, digitHeight = 82.dp, fontSize = 48.sp)
-    } else {
-        ModernClock(now, if (compact) 58.sp else 100.sp)
+        "analog" -> AnalogClock(now, compact)
+        "rings" -> RingsClock(now, compact)
+        "neon" -> NeonClock(now, compact)
+        "words" -> WordsClock(now, compact)
+        "stacked" -> StackedClock(now, compact)
+        else -> ModernClock(now, if (compact) 58.sp else 100.sp)
     }
 }
 

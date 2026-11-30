@@ -142,7 +142,11 @@ fun MusicScreen() {
                 modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
             )
             Text(
-                t?.artist?.takeIf { it.isNotBlank() } ?: if (BuildConfig.MEDIA_ACCESS && !ui.access) "Allow notification access for song names" else " ",
+                t?.artist?.takeIf { it.isNotBlank() } ?: when {
+                    BuildConfig.MEDIA_ACCESS && !ui.access -> "Allow notification access for song names"
+                    !BuildConfig.MEDIA_ACCESS && t == null && ui.playing -> "Spotify: Settings → Device broadcast status ON. Other apps: Full edition"
+                    else -> " "
+                },
                 color = Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(8.dp))

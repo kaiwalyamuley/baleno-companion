@@ -90,6 +90,15 @@ class MainActivity : ComponentActivity() {
         if (needed.isNotEmpty()) permissionLauncher.launch(needed.toTypedArray())
     }
 
+    /** Home key while this app is the home screen (singleTask): jump back to the Home dashboard. */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(android.content.Intent.CATEGORY_HOME) || intent.action == android.content.Intent.ACTION_MAIN) {
+            HomeNav.requests.value++
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         // Starting from the foreground is the most reliable path on every Android version.
@@ -105,6 +114,11 @@ class MainActivity : ComponentActivity() {
 object Welcome {
     var shownThisProcess = false
     val replay = MutableStateFlow(0)
+}
+
+/** Each Home-key press bumps this; the UI switches to the Home tab. */
+object HomeNav {
+    val requests = MutableStateFlow(0)
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -144,6 +158,8 @@ private fun AppContent(settings: com.baleno.companion.data.Settings) {
     val replay by Welcome.replay.collectAsState()
     LaunchedEffect(replay) { if (replay > 0) showWelcome = true }
     BackHandler(enabled = tab != Tab.Home) { tab = Tab.Home }
+    val homeRequests by HomeNav.requests.collectAsState()
+    LaunchedEffect(homeRequests) { if (homeRequests > 0) tab = Tab.Home }
 
     Box(Modifier.fillMaxSize()) {
         // Ambient light turns red while over the speed limit.

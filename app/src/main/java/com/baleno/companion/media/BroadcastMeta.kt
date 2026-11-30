@@ -43,15 +43,17 @@ object BroadcastMeta {
         override fun onReceive(context: Context, intent: Intent) {
             val ex = intent.extras ?: return
             val action = intent.action ?: return
-            val title = (ex.get("track") ?: ex.get("title"))?.toString()
+            val title = (ex.get("track") ?: ex.get("title") ?: ex.get("trackName"))?.toString()
             val artist = ex.get("artist")?.toString().orEmpty()
             val playing = when {
                 ex.containsKey("playing") -> ex.getBoolean("playing")
                 ex.containsKey("isPlaying") -> ex.getBoolean("isPlaying")
                 else -> last?.playing ?: true
             }
-            val duration = ((ex.get("duration") ?: ex.get("length")) as? Number)?.toLong() ?: 0L
-            val position = (ex.get("position") as? Number)?.toLong() ?: -1L
+            val rawDuration = ((ex.get("duration") ?: ex.get("length")) as? Number)?.toLong() ?: 0L
+            // Some players (incl. older Spotify builds) report the length in seconds.
+            val duration = if (rawDuration in 1..3_600) rawDuration * 1000 else rawDuration
+            val position = ((ex.get("position") ?: ex.get("playbackPosition")) as? Number)?.toLong() ?: -1L
             val pkg = action.substringBeforeLast('.')
             val appName = runCatching {
                 val pm = context.packageManager

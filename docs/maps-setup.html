@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baleno Companion · Google Maps in the app, step by step</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { --bg:#0b0f14; --panel:#151b23; --panel2:#1e2630; --text:#e6edf3; --muted:#9aa7b4; --accent:#4fc3f7; --warn:#f5a524; --good:#66bb6a; --line:#2a3440; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; font-size:18px; line-height:1.55; }
+  a { color:var(--accent); }
+  .wrap { max-width:880px; margin:0 auto; padding:32px 24px 56px; }
+  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-0.01em; }
+  .lead { color:var(--muted); margin:0 0 28px; }
+  h2 { font-size:24px; margin:40px 0 12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:22px 24px; margin:14px 0; }
+  .quick { border-color:var(--good); }
+  ol.steps { counter-reset:s; list-style:none; padding:0; margin:0; }
+  ol.steps > li { counter-increment:s; position:relative; padding:18px 20px 18px 70px; background:var(--panel); border:1px solid var(--line); border-radius:16px; margin:12px 0; }
+  ol.steps > li::before { content:counter(s); position:absolute; left:18px; top:16px; width:36px; height:36px; border-radius:50%; background:var(--panel2); color:var(--accent); font-weight:700; display:flex; align-items:center; justify-content:center; }
+  ol.steps strong { display:block; margin-bottom:4px; }
+  .muted { color:var(--muted); font-size:16px; }
+  code, .k { font-family:ui-monospace,Consolas,monospace; background:var(--panel2); padding:2px 7px; border-radius:6px; font-size:16px; word-break:break-all; }
+  .warn { border-color:var(--warn); }
+  .warn h3 { color:var(--warn); margin:0 0 8px; font-size:20px; }
+  ul { margin:6px 0 0; padding-left:22px; }
+  li + li { margin-top:4px; }
+  footer { margin-top:40px; color:var(--muted); font-size:15px; border-top:1px solid var(--line); padding-top:18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Google Maps inside Baleno Companion</h1>
+  <p class="lead">Two ways to do it. Option A takes ten seconds. Option B gives the native, smoother map but needs a free Google Cloud key.</p>
+
+  <div class="card quick">
+    <h2 style="margin-top:0">Option A: right now, no key</h2>
+    <p>On the head unit: <b>Settings → Music &amp; navigation → Map tab → Google (web)</b>. Then open the <b>Map</b> tab.</p>
+    <p class="muted">This is the Google Maps website inside the app: search, routes, live traffic and your location. Spoken turn-by-turn guidance still runs in the Google Maps app, and the Home board shows its next turn (Full edition).</p>
+  </div>
+
+  <h2>Option B: native Google Maps with your own key</h2>
+  <p class="muted">Google requires a billing account, but map loads from an Android app are free (Google lists the Maps SDK for Android as unlimited at no charge). You won't be charged for this app's use.</p>
+
+  <ol class="steps">
+    <li><strong>Create the billing account (this is where OR_BACR2_59 appears)</strong>
+      Open <a href="https://console.cloud.google.com/billing">console.cloud.google.com/billing</a> on a laptop or phone browser → <b>Create account</b>.
+      <ul class="muted">
+        <li>Account type <b>Individual</b>. Name and address <b>exactly</b> as printed on the card / bank records, with your PIN code.</li>
+        <li>Use a <b>Visa or Mastercard credit card</b>. RuPay and many debit cards are refused.</li>
+        <li>In your bank app, switch on <b>online</b>, <b>international</b> and <b>recurring / e-mandate</b> payments for that card first.</li>
+        <li>Turn off any VPN, use Chrome in a normal window, and stay signed in to only one Google account.</li>
+      </ul>
+    </li>
+    <li><strong>Create a project</strong>
+      Top bar → project picker → <b>New project</b> → name it <code>Baleno</code> → Create. Then <b>Billing</b> → link this project to the billing account.</li>
+    <li><strong>Enable the map</strong>
+      <b>APIs &amp; Services → Library</b> → search <b>Maps SDK for Android</b> → <b>Enable</b>.</li>
+    <li><strong>Create the key</strong>
+      <b>APIs &amp; Services → Credentials → Create credentials → API key</b>. Copy it somewhere safe. Don't send it to anyone, including in chat.</li>
+    <li><strong>Lock the key to your car app</strong>
+      Click the key → <b>Application restrictions: Android apps</b> → <b>Add</b>:
+      <ul class="muted">
+        <li>Package name: <code>com.baleno.companion</code></li>
+        <li>SHA-1: shown on the head unit under <b>Settings → Google Maps key: step-by-step guide</b> (step 3), and in every GitHub Actions build log ("Signing certificate SHA-1").</li>
+      </ul>
+      Under <b>API restrictions</b> choose <b>Restrict key → Maps SDK for Android</b>. Save.</li>
+    <li><strong>Give the key to the build (only you do this)</strong>
+      GitHub → <b>baleno-companion</b> repo → <b>Settings → Secrets and variables → Actions → New repository secret</b>.
+      Name <code>MAPS_API_KEY</code>, value = your key → Add secret.</li>
+    <li><strong>Rebuild and install</strong>
+      Repo → <b>Actions → Build APK → Run workflow</b>. When it finishes (about 5 minutes), download from the <a href="./">download page</a> and install over the old app. Your trips and settings are kept.</li>
+    <li><strong>Switch it on</strong>
+      Head unit: <b>Settings → Map tab → Google (in-app)</b>. The Map tab and the Home navigation board now use native Google Maps with traffic and a night style.</li>
+  </ol>
+
+  <div class="card warn">
+    <h3>Still seeing “Billing setup can't be completed [OR_BACR2_59]”?</h3>
+    <p>Google doesn't publish what this code means; it's a payment-verification refusal on Google's side, not something in the app. What helps most:</p>
+    <ul>
+      <li>Try a <b>different card</b> (a credit card from another bank), then wait 24 hours between attempts. Repeated tries can lock you out temporarily.</li>
+      <li>Check the address and PIN code match the card exactly.</li>
+      <li>Contact <a href="https://cloud.google.com/support/billing">Google Cloud Billing support</a> (free for everyone). Quote the error code <code>OR_BACR2_59</code>.</li>
+      <li>Meanwhile, use <b>Option A</b> (Google web) or OpenStreetMap. Everything else in the app works without a key.</li>
+    </ul>
+  </div>
+
+  <footer><a href="./">← Back to download</a></footer>
+</div>
+</body>
+</html>

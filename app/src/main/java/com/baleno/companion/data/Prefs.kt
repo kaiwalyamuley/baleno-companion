@@ -37,6 +37,14 @@ data class Settings(
     val musicReturn: Boolean = true,
     /** "modern" (rolling digits) or "flip" (split-flap). */
     val clockStyle: String = "modern",
+    /** Colour theme id (see Themes). */
+    val colorTheme: String = "adreno",
+    /** Dashboard font style id (see DashFonts). */
+    val fontStyle: String = "sport",
+    /** Look up missing album art online (song + artist sent to Apple's public iTunes search). */
+    val onlineArt: Boolean = true,
+    /** Map tab: "auto" (Google SDK if a key is built in, else OpenStreetMap), "osm" or "web" (Google Maps website). */
+    val mapEngine: String = "auto",
 )
 
 class Prefs(context: Context) {
@@ -77,6 +85,10 @@ class Prefs(context: Context) {
             recentMusic = sp.getString("recentMusic", d.recentMusic) ?: "",
             musicReturn = sp.getBoolean("musicReturn", d.musicReturn),
             clockStyle = sp.getString("clockStyle", d.clockStyle) ?: d.clockStyle,
+            colorTheme = sp.getString("colorTheme", d.colorTheme) ?: d.colorTheme,
+            fontStyle = sp.getString("fontStyle", d.fontStyle) ?: d.fontStyle,
+            onlineArt = sp.getBoolean("onlineArt", d.onlineArt),
+            mapEngine = sp.getString("mapEngine", d.mapEngine) ?: d.mapEngine,
         )
     }
 
@@ -105,6 +117,10 @@ class Prefs(context: Context) {
             .putString("recentMusic", s.recentMusic)
             .putBoolean("musicReturn", s.musicReturn)
             .putString("clockStyle", s.clockStyle)
+            .putString("colorTheme", s.colorTheme)
+            .putString("fontStyle", s.fontStyle)
+            .putBoolean("onlineArt", s.onlineArt)
+            .putString("mapEngine", s.mapEngine)
             .apply()
     }
 

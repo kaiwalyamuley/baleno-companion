@@ -66,6 +66,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baleno.companion.BalenoApp
 import com.baleno.companion.BuildConfig
+import com.baleno.companion.media.ArtLookup
 import com.baleno.companion.media.BrowserMeta
 import com.baleno.companion.media.NavWatcher
 import com.baleno.companion.media.NowPlaying
@@ -125,11 +127,17 @@ fun rememberMusicUi(): MusicUi {
     val am = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val now by rememberNow(1_000)
     val musicActive = remember(now) { am.isMusicActive }
-    val track: Track? = sessionTrack ?: notificationTrack ?: browserTrack ?: broadcastTrack
+    val raw: Track? = sessionTrack ?: notificationTrack ?: browserTrack ?: broadcastTrack
     // Music playing but nobody told us the song: try linking to the player directly.
     LaunchedEffect(now / 5_000) {
-        if (musicActive && (track == null || track.art == null && browserTrack == null)) BrowserMeta.maybeProbe(context)
+        if (musicActive && (raw == null || raw.art == null && browserTrack == null)) BrowserMeta.maybeProbe(context)
     }
+    // Song known but no picture (common in Standard): look the album art up online.
+    val onlineArtOn = BalenoApp.repo.settings.collectAsState().value.onlineArt
+    val online by produceState<ImageBitmap?>(null, raw?.title, raw?.artist, raw?.art == null, onlineArtOn) {
+        value = if (raw != null && raw.art == null && onlineArtOn) ArtLookup.find(raw.title, raw.artist) else null
+    }
+    val track = if (raw != null && raw.art == null && online != null) raw.copy(art = online) else raw
     return MusicUi(track, (track?.playing ?: false) || musicActive, access, now, am)
 }
 

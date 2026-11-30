@@ -50,7 +50,14 @@ import com.baleno.companion.data.Repository
 import com.baleno.companion.media.NowPlaying
 import com.baleno.companion.tracking.Live
 import com.baleno.companion.tracking.TrackingService
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.unit.sp
 import com.baleno.companion.ui.theme.Accent
+import com.baleno.companion.ui.theme.AccentBrush
+import com.baleno.companion.ui.theme.DashFonts
+import com.baleno.companion.ui.theme.LocalPalette
+import com.baleno.companion.ui.theme.OnAccent
+import com.baleno.companion.ui.theme.Themes
 import com.baleno.companion.ui.theme.Good
 import com.baleno.companion.ui.theme.Muted
 import com.baleno.companion.ui.theme.Warn
@@ -74,6 +81,7 @@ fun SettingsScreen() {
     var name by remember { mutableStateOf(s.driverName) }
     var homeAddr by remember { mutableStateOf(s.homeAddress) }
     var workAddr by remember { mutableStateOf(s.workAddress) }
+    var showMapGuide by remember { mutableStateOf(false) }
     val initialOdo = remember { Fmt.num(Repository.odometerKm(s), 0) }
     var odo by remember { mutableStateOf(initialOdo) }
 
@@ -99,26 +107,12 @@ fun SettingsScreen() {
         ) {
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Appearance")
+                Text("Colour theme", color = Muted, style = MaterialTheme.typography.labelLarge)
+                ThemePicker(s.colorTheme) { id -> repo.prefs.update { it.copy(colorTheme = id) } }
+                Text("Font style", color = Muted, style = MaterialTheme.typography.labelLarge)
+                FontPicker(s.fontStyle) { id -> repo.prefs.update { it.copy(fontStyle = id) } }
                 Text("Clock", color = Muted, style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("modern" to "Modern", "flip" to "Flip").forEach { (style, label) ->
-                        val selected = s.clockStyle == style
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .pressable { repo.prefs.update { it.copy(clockStyle = style) } }
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                                .then(
-                                    if (selected) Modifier.background(com.baleno.companion.ui.theme.AccentBrush)
-                                    else Modifier.background(com.baleno.companion.ui.theme.LocalPalette.current.chip)
-                                )
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else com.baleno.companion.ui.theme.LocalPalette.current.text)
-                        }
-                    }
-                }
+                ChoiceGrid(ClockStyles, s.clockStyle, columns = 4) { id -> repo.prefs.update { it.copy(clockStyle = id) } }
                 Text("Home dashboard", color = Muted, style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("minimal" to "Minimal", "detailed" to "Detailed").forEach { (style, label) ->
@@ -135,7 +129,7 @@ fun SettingsScreen() {
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else com.baleno.companion.ui.theme.LocalPalette.current.text)
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) OnAccent else com.baleno.companion.ui.theme.LocalPalette.current.text)
                         }
                     }
                 }
@@ -155,7 +149,7 @@ fun SettingsScreen() {
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else com.baleno.companion.ui.theme.LocalPalette.current.text)
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) OnAccent else com.baleno.companion.ui.theme.LocalPalette.current.text)
                         }
                     }
                 }
@@ -238,12 +232,27 @@ fun SettingsScreen() {
                     Text("Song info source", modifier = Modifier.weight(1f))
                     Text(remember(tick) { NowPlaying.sourceName() }, color = Muted)
                 }
-                Row(Modifier.fillMaxWidth()) {
-                    Text("Map tab", modifier = Modifier.weight(1f))
-                    Text(
-                        if (BuildConfig.HAS_MAPS_KEY) "Google Maps" else "OpenStreetMap",
-                        color = Good,
-                    )
+                SwitchRow("Find missing album art online", s.onlineArt) { v -> repo.prefs.update { it.copy(onlineArt = v) } }
+                Text("Map tab", color = Muted, style = MaterialTheme.typography.labelLarge)
+                ChoiceGrid(
+                    listOf(
+                        "auto" to if (BuildConfig.HAS_MAPS_KEY) "Google (in-app)" else "Auto",
+                        "web" to "Google (web)",
+                        "osm" to "OpenStreetMap",
+                    ),
+                    s.mapEngine, columns = 3,
+                ) { id -> repo.prefs.update { it.copy(mapEngine = id) } }
+                Text(
+                    when {
+                        s.mapEngine == "web" -> "Google Maps website inside the app: search, routes, traffic. No key needed."
+                        s.mapEngine == "osm" -> "Free OpenStreetMap with offline tile cache."
+                        BuildConfig.HAS_MAPS_KEY -> "Native Google Maps (your API key is built in)."
+                        else -> "No Google key built in yet, so Auto uses OpenStreetMap. Tap the guide to add one."
+                    },
+                    style = MaterialTheme.typography.labelMedium, color = Muted,
+                )
+                OutlinedButton(onClick = { showMapGuide = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Google Maps key: step-by-step guide")
                 }
                 if (BuildConfig.MEDIA_ACCESS) {
                     val access by NowPlaying.hasAccess.collectAsState()
@@ -261,10 +270,14 @@ fun SettingsScreen() {
                     }
                 } else {
                     Text(
-                        "Standard edition: music controls always work. Song names and album art appear only for players " +
-                            "that share them without permission (head-unit music/Bluetooth apps often do; Spotify needs " +
-                            "Settings → Device broadcast status; many streaming apps such as YouTube Music don't). " +
-                            "For every player, install the Full edition from the download page.",
+                        "Standard edition: Android only lets apps with notification access read other players' songs, " +
+                            "so Standard uses what players share openly:\n" +
+                            "• Spotify: open Spotify → Settings → turn ON \"Device broadcast status\". Song names then appear here, " +
+                            "and album art is found online.\n" +
+                            "• Head-unit music / Bluetooth apps usually work automatically.\n" +
+                            "• YouTube Music, JioSaavn and most others only share with the Full edition. To install Full: " +
+                            "Play Store → profile → Play Protect → ⚙ → turn off \"Scan apps with Play Protect\", install Full " +
+                            "from the download page, allow notification access, then turn scanning back on.",
                         style = MaterialTheme.typography.labelMedium, color = Muted,
                     )
                 }
@@ -319,6 +332,107 @@ fun SettingsScreen() {
                     style = MaterialTheme.typography.labelMedium,
                     color = Muted,
                 )
+            }
+        }
+    }
+
+    if (showMapGuide) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showMapGuide = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                Modifier.fillMaxSize().padding(24.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                    .background(LocalPalette.current.bg).padding(16.dp)
+            ) {
+                MapSetup()
+                OutlinedButton(onClick = { showMapGuide = false }, modifier = Modifier.align(Alignment.BottomEnd)) { Text("Close") }
+            }
+        }
+    }
+}
+
+/** Equal-width option chips laid out in rows of [columns]. */
+@Composable
+private fun ChoiceGrid(options: List<Pair<String, String>>, selected: String, columns: Int, onSelect: (String) -> Unit) {
+    val p = LocalPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (id, label) ->
+                    val on = selected == id
+                    Box(
+                        Modifier.weight(1f)
+                            .pressable { onSelect(id) }
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .then(if (on) Modifier.background(AccentBrush) else Modifier.background(p.chip))
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) OnAccent else p.text, maxLines = 1)
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Gradient swatches for the premium colour themes. */
+@Composable
+private fun ThemePicker(selected: String, onSelect: (String) -> Unit) {
+    val p = LocalPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Themes.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { t ->
+                    val on = t.id == selected
+                    Row(
+                        Modifier.weight(1f)
+                            .pressable { onSelect(t.id) }
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                            .background(if (on) p.chip.copy(alpha = p.chip.alpha * 2f) else p.chip)
+                            .border(if (on) 2.dp else 0.dp, if (on) t.accent else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape)
+                                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(t.accent, t.accent2, t.glow3)))
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                        Text(t.name, style = MaterialTheme.typography.labelMedium, maxLines = 2)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Font styles, each previewed in its own typeface. */
+@Composable
+private fun FontPicker(selected: String, onSelect: (String) -> Unit) {
+    val p = LocalPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DashFonts.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { f ->
+                    val on = f.id == selected
+                    Column(
+                        Modifier.weight(1f)
+                            .pressable { onSelect(f.id) }
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .then(if (on) Modifier.background(AccentBrush) else Modifier.background(p.chip))
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val c = if (on) OnAccent else p.text
+                        Text("12:45", fontFamily = f.display, fontSize = 22.sp, color = c, maxLines = 1)
+                        Text(f.name, fontFamily = f.label, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 13.sp, color = c, maxLines = 1)
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

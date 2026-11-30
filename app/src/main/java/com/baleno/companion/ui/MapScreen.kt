@@ -168,11 +168,18 @@ fun LiveMiniMap(modifier: Modifier = Modifier) {
 /** Full-screen in-app map. */
 @Composable
 fun MapScreen() {
-    if (!BuildConfig.HAS_MAPS_KEY) {
-        // No Google key (e.g. billing couldn't be set up): use OpenStreetMap instead.
-        OsmMapScreen()
-        return
+    val engine = BalenoApp.repo.settings.collectAsState().value.mapEngine
+    when {
+        // Google Maps website inside the app: no API key or billing needed.
+        engine == "web" -> { GoogleWebMap(); return }
+        // No Google key (e.g. billing couldn't be set up), or OSM chosen: OpenStreetMap.
+        engine == "osm" || !BuildConfig.HAS_MAPS_KEY -> { OsmMapScreen(); return }
     }
+    GoogleSdkMapScreen()
+}
+
+@Composable
+private fun GoogleSdkMapScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val health by Gps.health.collectAsState()
@@ -339,7 +346,18 @@ fun MapSetup() {
                     "but map views in Android apps are currently free.",
                 color = Muted,
             )
-            SetupStep("1", "Open console.cloud.google.com, create a project, and enable \"Maps SDK for Android\".")
+            Text(
+                "No key yet? Settings → Map: choose \"Google (web)\" for Google Maps in the app right now. " +
+                    "Full step-by-step guide: kaiwalyamuley.github.io/baleno-companion/maps-setup.html",
+                style = MaterialTheme.typography.labelMedium, color = com.baleno.companion.ui.theme.Accent2,
+            )
+            SetupStep(
+                "0",
+                "Billing first (fixes OR_BACR2_59): console.cloud.google.com/billing → Create account → Individual, " +
+                    "address exactly as on the card. Use a Visa/Mastercard credit card with online + international/recurring " +
+                    "payments switched on in your bank app. If it still fails, open Billing → Support and send the error code.",
+            )
+            SetupStep("1", "Create a project (e.g. \"Baleno\"), link it to the billing account, then APIs & Services → Library → enable \"Maps SDK for Android\".")
             SetupStep("2", "Go to APIs & Services → Credentials → Create credentials → API key.")
             SetupStep(
                 "3",
