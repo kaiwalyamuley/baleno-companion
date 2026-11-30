@@ -1,0 +1,141 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baleno Companion · Download for your car's head unit</title>
+<meta name="description" content="Car home screen and GPS trip logger for an Android head unit. Download the APK.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #151b23; --panel2: #1e2630; --text: #e6edf3; --muted: #9aa7b4;
+    --accent: #4fc3f7; --accent-ink: #00222e; --good: #66bb6a; --line: #2a3440;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 18px; line-height: 1.5; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 24px 48px; }
+
+  header { display: flex; align-items: center; gap: 16px; }
+  header img { width: 56px; height: 56px; }
+  header h1 { font-size: 30px; margin: 0; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); }
+
+  .hero { margin-top: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 24px;
+    padding: 32px; display: flex; flex-wrap: wrap; gap: 28px; align-items: center; justify-content: space-between; }
+  .hero-text { flex: 1 1 360px; }
+  .hero-text h2 { font-size: 34px; line-height: 1.2; margin: 0 0 10px; }
+  .hero-text p { margin: 0; color: var(--muted); }
+  .dl { flex: 0 1 380px; display: flex; flex-direction: column; gap: 10px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 84px; padding: 0 28px;
+    background: var(--accent); color: var(--accent-ink); text-decoration: none; font-size: 26px; font-weight: 700;
+    border-radius: 18px; }
+  .btn:active { transform: translateY(1px); }
+  .btn svg { width: 34px; height: 34px; flex: none; }
+  .meta { text-align: center; color: var(--muted); font-size: 16px; min-height: 24px; }
+  .meta a { color: var(--muted); }
+
+  h3 { font-size: 24px; margin: 40px 0 14px; }
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+  .steps li { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+  .steps b { display: inline-flex; width: 34px; height: 34px; border-radius: 50%; align-items: center; justify-content: center;
+    background: var(--panel2); color: var(--accent); margin-bottom: 8px; }
+  .steps strong { display: block; margin-bottom: 4px; }
+  .steps span { color: var(--muted); font-size: 16px; }
+
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .feature { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+  .feature strong { display: block; font-size: 19px; margin-bottom: 4px; }
+  .feature span { color: var(--muted); font-size: 16px; }
+
+  .note { margin-top: 14px; background: var(--panel2); border-radius: 14px; padding: 16px 20px; color: var(--muted); font-size: 16px; }
+  .note strong { color: var(--text); }
+  .url { font-family: ui-monospace, Consolas, monospace; color: var(--text); word-break: break-all; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 15px; border-top: 1px solid var(--line); padding-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="icon.svg" alt="">
+    <div>
+      <h1>Baleno Companion</h1>
+      <p>Car home screen and trip logger for Android head units</p>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-text">
+      <h2>Install it on your car's screen</h2>
+      <p>Open this page in the head unit's browser and tap Download. It works offline, needs no OBD dongle and no Google account.</p>
+    </div>
+    <div class="dl">
+      <a class="btn" id="download" href="https://github.com/kaiwalyamuley/baleno-companion/releases/latest/download/BalenoCompanion.apk">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
+        Download APK
+      </a>
+      <div class="meta" id="meta">Latest version · Android 7.0 or newer</div>
+    </div>
+  </section>
+
+  <h3>How to install on the head unit</h3>
+  <ol class="steps">
+    <li><b>1</b><strong>Download</strong><span>Tap <em>Download APK</em> above. If the browser warns about the file type, choose <em>Download anyway</em>.</span></li>
+    <li><b>2</b><strong>Open the file</strong><span>Open it from the download notification, or from the <em>Files</em> / <em>Downloads</em> app.</span></li>
+    <li><b>3</b><strong>Allow unknown apps</strong><span>If asked, tap <em>Settings</em> → allow this source → go back → <em>Install</em>.</span></li>
+    <li><b>4</b><strong>First run</strong><span>Allow location. In the app's <em>Settings</em> tab, enter your odometer and tap the setup buttons.</span></li>
+  </ol>
+  <div class="note">
+    <strong>Updating:</strong> download and install the new APK over the old one. Your trips, fuel log and reminders are kept.
+    <br><strong>No browser on the head unit?</strong> Download the APK on a computer or phone, copy it to a USB stick, plug it into the car and open it with the head unit's file manager.
+  </div>
+
+  <h3>What it does</h3>
+  <div class="features">
+    <div class="feature"><strong>Big speedometer</strong><span>GPS speed with a beep when you go over your limit.</span></div>
+    <div class="feature"><strong>Automatic trip log</strong><span>Starts and stops by itself. Route, distance, time, idle time and a driving score.</span></div>
+    <div class="feature"><strong>Driving behaviour</strong><span>Counts harsh braking, harsh acceleration and overspeeding on every trip.</span></div>
+    <div class="feature"><strong>Service reminders</strong><span>Oil, filters, tyres, insurance and PUC, due by kilometres or by date.</span></div>
+    <div class="feature"><strong>Fuel and mileage</strong><span>Log fills. Real km/l from full tank to full tank, plus total spend.</span></div>
+    <div class="feature"><strong>Home screen and app drawer</strong><span>Can replace the head unit's launcher, with Navigate and Music buttons.</span></div>
+  </div>
+
+  <div class="note">
+    Open this page on the car: <span class="url" id="pageurl">https://kaiwalyamuley.github.io/baleno-companion/</span>
+  </div>
+
+  <footer>
+    <a href="https://github.com/kaiwalyamuley/baleno-companion/releases">All versions</a> ·
+    <a href="https://github.com/kaiwalyamuley/baleno-companion">Source code</a> ·
+    A personal project, not made by or affiliated with Maruti Suzuki or Jio.
+  </footer>
+</div>
+
+<script>
+  // Fill in version, date and size from the latest GitHub release. The download button works without this.
+  (function () {
+    var repo = "kaiwalyamuley/baleno-companion";
+    var meta = document.getElementById("meta");
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "https://api.github.com/repos/" + repo + "/releases/latest");
+    xhr.onload = function () {
+      if (xhr.status !== 200) return;
+      try {
+        var rel = JSON.parse(xhr.responseText);
+        var asset = null;
+        for (var i = 0; i < rel.assets.length; i++) {
+          if (rel.assets[i].name === "BalenoCompanion.apk") asset = rel.assets[i];
+        }
+        var parts = [rel.name.replace("Baleno Companion ", "")];
+        if (rel.published_at) parts.push(new Date(rel.published_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }));
+        if (asset) parts.push((asset.size / 1048576).toFixed(1) + " MB");
+        parts.push("Android 7.0+");
+        meta.textContent = parts.join(" · ");
+      } catch (e) { /* keep the default text */ }
+    };
+    xhr.send();
+  })();
+</script>
+</body>
+</html>

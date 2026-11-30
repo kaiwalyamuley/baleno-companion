@@ -1,0 +1,64 @@
+package com.baleno.companion.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.updateAndGet
+
+data class Settings(
+    val speedLimitKmh: Int = 80,
+    val fuelPricePerL: Double = 105.0,
+    val defaultKmpl: Double = 18.0,
+    val breakReminderMin: Int = 120,
+    val autoStart: Boolean = true,
+    /** Odometer = odoBaseKm + (gpsTotalM - gpsAtBaseM) / 1000. Re-based whenever you enter a real reading. */
+    val odoBaseKm: Double = 0.0,
+    val gpsAtBaseM: Double = 0.0,
+    val gpsTotalM: Double = 0.0,
+    val seeded: Boolean = false,
+)
+
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val state = MutableStateFlow(load())
+
+    val settings: StateFlow<Settings> = state
+    val current: Settings get() = state.value
+
+    @Synchronized
+    fun update(block: (Settings) -> Settings) {
+        save(state.updateAndGet(block))
+    }
+
+    private fun load(): Settings {
+        val d = Settings()
+        return Settings(
+            speedLimitKmh = sp.getInt("speedLimitKmh", d.speedLimitKmh),
+            fuelPricePerL = sp.getDouble("fuelPricePerL", d.fuelPricePerL),
+            defaultKmpl = sp.getDouble("defaultKmpl", d.defaultKmpl),
+            breakReminderMin = sp.getInt("breakReminderMin", d.breakReminderMin),
+            autoStart = sp.getBoolean("autoStart", d.autoStart),
+            odoBaseKm = sp.getDouble("odoBaseKm", d.odoBaseKm),
+            gpsAtBaseM = sp.getDouble("gpsAtBaseM", d.gpsAtBaseM),
+            gpsTotalM = sp.getDouble("gpsTotalM", d.gpsTotalM),
+            seeded = sp.getBoolean("seeded", d.seeded),
+        )
+    }
+
+    private fun save(s: Settings) {
+        sp.edit()
+            .putInt("speedLimitKmh", s.speedLimitKmh)
+            .putString("fuelPricePerL", s.fuelPricePerL.toString())
+            .putString("defaultKmpl", s.defaultKmpl.toString())
+            .putInt("breakReminderMin", s.breakReminderMin)
+            .putBoolean("autoStart", s.autoStart)
+            .putString("odoBaseKm", s.odoBaseKm.toString())
+            .putString("gpsAtBaseM", s.gpsAtBaseM.toString())
+            .putString("gpsTotalM", s.gpsTotalM.toString())
+            .putBoolean("seeded", s.seeded)
+            .apply()
+    }
+
+    private fun android.content.SharedPreferences.getDouble(key: String, default: Double): Double =
+        getString(key, null)?.toDoubleOrNull() ?: default
+}

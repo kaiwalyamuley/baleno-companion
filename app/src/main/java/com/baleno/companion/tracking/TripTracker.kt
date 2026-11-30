@@ -1,0 +1,244 @@
+package com.baleno.companion.tracking
+
+import android.location.Location
+import com.baleno.companion.data.Repository
+import com.baleno.companion.data.TrackPoint
+import com.baleno.companion.data.Trip
+
+/**
+ * Turns raw GPS fixes into trips. Not thread-safe: the service feeds it events one at a time.
+ *
+ * - A trip starts after 3 fixes in a row at >= 10 km/h.
+ * - It ends after 5 minutes standing still, or 5 minutes with no GPS fix (parked in a basement).
+ * - Harsh braking / acceleration come from the change in GPS speed between fixes.
+ */
+class TripTracker(private val repo: Repository, private val alerts: Alerts) {
+
+    interface Alerts {
+        fun overspeed(limitKmh: Int)
+        fun breakReminder(minutes: Int)
+    }
+
+    private var trip: Trip? = null
+    private var lastFix: Location? = null
+    private var lastSpeedMs = 0.0
+    private var lastFixWall = 0L
+    private var fastFixes = 0
+    private var stationarySince: Long? = null
+    private var lastSavedPoint: Location? = null
+    private var lastPointWall = 0L
+    private var lastTripSaveWall = 0L
+    private var lastHarshWall = 0L
+    private var overspeedActive = false
+    private var breakReminded = false
+    private var unflushedMeters = 0.0
+
+    /** Close trips left open by a power cut, and prune old GPS points. */
+    suspend fun recover() {
+        val db = repo.db
+        for (t in db.trips().openTrips()) {
+            val end = db.points().lastTime(t.id) ?: t.startTime
+            db.trips().update(t.copy(endTime = end))
+        }
+        db.trips().deleteTinyFinished(MIN_TRIP_M)
+        db.points().deleteOlderThan(System.currentTimeMillis() - POINT_RETENTION_MS)
+    }
+
+    suspend fun onFix(loc: Location) {
+        val wall = System.currentTimeMillis()
+        if (loc.hasAccuracy() && loc.accuracy > MAX_ACCURACY_M) {
+            publish(kmh = 0.0, fix = false)
+            return
+        }
+
+        val prev = lastFix
+        val dtS = if (prev != null) (loc.elapsedRealtimeNanos - prev.elapsedRealtimeNanos) / 1e9 else 0.0
+        val speedMs = when {
+            loc.hasSpeed() -> loc.speed.toDouble()
+            prev != null && dtS > 0 -> prev.distanceTo(loc) / dtS
+            else -> 0.0
+        }
+        val kmh = speedMs * 3.6
+
+        var t = trip
+        if (t == null) {
+            fastFixes = if (kmh >= START_KMH) fastFixes + 1 else 0
+            if (fastFixes >= START_FIXES) t = startTrip(wall)
+        }
+
+        if (t != null) {
+            if (prev != null && dtS > 0 && dtS <= MAX_GAP_S) {
+                val ms = (dtS * 1000).toLong()
+                val moving = kmh > MOVING_KMH
+                t = if (moving) t.copy(movingTimeMs = t.movingTimeMs + ms) else t.copy(idleTimeMs = t.idleTimeMs + ms)
+                if (moving) {
+                    val d = prev.distanceTo(loc).toDouble()
+                    if (d < MAX_JUMP_M) {
+                        t = t.copy(distanceM = t.distanceM + d)
+                        unflushedMeters += d
+                    }
+                }
+                if (dtS in 0.5..3.0 && wall - lastHarshWall > HARSH_COOLDOWN_MS) {
+                    val accel = (speedMs - lastSpeedMs) / dtS
+                    if (accel <= -HARSH_BRAKE_MS2) {
+                        t = t.copy(harshBrakes = t.harshBrakes + 1); lastHarshWall = wall
+                    } else if (accel >= HARSH_ACCEL_MS2) {
+                        t = t.copy(harshAccels = t.harshAccels + 1); lastHarshWall = wall
+                    }
+                }
+            }
+            if (kmh > t.maxSpeedKmh) t = t.copy(maxSpeedKmh = kmh)
+
+            val limit = repo.prefs.current.speedLimitKmh
+            if (!overspeedActive && kmh > limit + 2) {
+                overspeedActive = true
+                t = t.copy(overspeedEvents = t.overspeedEvents + 1)
+                alerts.overspeed(limit)
+            } else if (overspeedActive && kmh < limit - 3) {
+                overspeedActive = false
+            }
+
+            trip = t
+            maybeSavePoint(t, loc, kmh, wall)
+
+            if (kmh < MOVING_KMH) {
+                if (stationarySince == null) stationarySince = wall
+            } else {
+                stationarySince = null
+            }
+            checkTimers(wall)
+            if (trip != null && wall - lastTripSaveWall >= TRIP_SAVE_MS) saveTrip()
+        }
+
+        lastFix = loc
+        lastSpeedMs = speedMs
+        lastFixWall = wall
+        publish(kmh, fix = true)
+    }
+
+    /** Called every ~15 s even without GPS, so trips still end when the signal is gone. */
+    suspend fun onTick() {
+        val wall = System.currentTimeMillis()
+        if (trip != null && lastFixWall > 0 && wall - lastFixWall > NO_FIX_END_MS) {
+            endTrip(lastFixWall)
+        } else {
+            checkTimers(wall)
+        }
+        if (wall - lastFixWall > NO_FIX_DISPLAY_MS) publish(kmh = 0.0, fix = false)
+    }
+
+    /** User stopped logging: close the current trip cleanly. */
+    suspend fun finish() {
+        if (trip != null) endTrip(System.currentTimeMillis())
+        Live.status.value = LiveStatus(tracking = false)
+    }
+
+    private suspend fun checkTimers(wall: Long) {
+        val t = trip ?: return
+        val since = stationarySince
+        if (since != null && wall - since >= STOP_END_MS) {
+            endTrip(since)
+            return
+        }
+        val mins = repo.prefs.current.breakReminderMin
+        if (mins > 0 && !breakReminded && wall - t.startTime >= mins * 60_000L) {
+            breakReminded = true
+            alerts.breakReminder(mins)
+        }
+    }
+
+    private suspend fun startTrip(wall: Long): Trip {
+        val fresh = Trip(startTime = wall)
+        val saved = fresh.copy(id = repo.db.trips().insert(fresh))
+        trip = saved
+        stationarySince = null
+        breakReminded = false
+        overspeedActive = false
+        lastSavedPoint = null
+        lastTripSaveWall = wall
+        return saved
+    }
+
+    private suspend fun saveTrip() {
+        val t = trip ?: return
+        repo.db.trips().update(t)
+        flushMeters()
+        lastTripSaveWall = System.currentTimeMillis()
+    }
+
+    private fun flushMeters() {
+        if (unflushedMeters <= 0) return
+        val m = unflushedMeters
+        unflushedMeters = 0.0
+        repo.prefs.update { it.copy(gpsTotalM = it.gpsTotalM + m) }
+    }
+
+    private suspend fun endTrip(endTime: Long) {
+        val t = trip ?: return
+        trip = null
+        stationarySince = null
+        fastFixes = 0
+        val done = t.copy(endTime = endTime)
+        if (done.distanceM < MIN_TRIP_M) repo.db.trips().delete(done.id) else repo.db.trips().update(done)
+        flushMeters()
+    }
+
+    private suspend fun maybeSavePoint(t: Trip, loc: Location, kmh: Double, wall: Long) {
+        val last = lastSavedPoint
+        val due = last == null ||
+            (wall - lastPointWall >= POINT_MIN_MS &&
+                (last.distanceTo(loc) >= POINT_MIN_M || wall - lastPointWall >= POINT_MAX_MS))
+        if (!due) return
+        repo.db.points().insert(
+            TrackPoint(
+                tripId = t.id,
+                time = wall,
+                lat = loc.latitude,
+                lon = loc.longitude,
+                speedKmh = kmh,
+                accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
+            )
+        )
+        lastSavedPoint = loc
+        lastPointWall = wall
+    }
+
+    private fun publish(kmh: Double, fix: Boolean) {
+        val t = trip
+        val limit = repo.prefs.current.speedLimitKmh
+        Live.status.value = LiveStatus(
+            tracking = true,
+            gpsFix = fix,
+            speedKmh = kmh,
+            overspeed = fix && kmh > limit + 2,
+            tripId = t?.id,
+            tripStart = t?.startTime,
+            tripDistanceM = t?.distanceM ?: 0.0,
+            tripMaxKmh = t?.maxSpeedKmh ?: 0.0,
+            harshBrakes = t?.harshBrakes ?: 0,
+            harshAccels = t?.harshAccels ?: 0,
+            overspeedEvents = t?.overspeedEvents ?: 0,
+        )
+    }
+
+    companion object {
+        const val MAX_ACCURACY_M = 30f
+        const val START_KMH = 10.0
+        const val START_FIXES = 3
+        const val MOVING_KMH = 3.0
+        const val MAX_GAP_S = 10.0
+        const val MAX_JUMP_M = 500.0
+        const val HARSH_BRAKE_MS2 = 4.0   // ~0.4 g
+        const val HARSH_ACCEL_MS2 = 3.5
+        const val HARSH_COOLDOWN_MS = 5_000L
+        const val STOP_END_MS = 5 * 60_000L
+        const val NO_FIX_END_MS = 5 * 60_000L
+        const val NO_FIX_DISPLAY_MS = 5_000L
+        const val TRIP_SAVE_MS = 5_000L
+        const val POINT_MIN_MS = 3_000L
+        const val POINT_MAX_MS = 30_000L
+        const val POINT_MIN_M = 25f
+        const val MIN_TRIP_M = 300.0
+        const val POINT_RETENTION_MS = 180L * 86_400_000L  // keep GPS tracks ~6 months
+    }
+}

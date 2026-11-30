@@ -1,0 +1,33 @@
+name: Create signing key
+
+# One-time setup. Generates the release keystore, protected by the KEYSTORE_PASSWORD secret,
+# and uploads it as a short-lived artifact. It is then stored as the KEYSTORE_BASE64 secret
+# and the artifact deleted. Without the password the keystore file is useless.
+on:
+  workflow_dispatch:
+
+jobs:
+  keystore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Generate keystore
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then echo "::error::Set the KEYSTORE_PASSWORD secret first"; exit 1; fi
+          keytool -genkeypair -noprompt -keystore release.jks -storetype PKCS12 \
+            -alias baleno -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
+            -dname "CN=Baleno Companion"
+          base64 -w0 release.jks > release.jks.b64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keystore
+          path: release.jks.b64
+          retention-days: 1
