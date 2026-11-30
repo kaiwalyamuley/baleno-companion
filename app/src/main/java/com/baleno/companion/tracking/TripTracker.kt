@@ -32,6 +32,7 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
     private var overspeedActive = false
     private var breakReminded = false
     private var unflushedMeters = 0.0
+    private var lastBearing: Float? = null
 
     /** Close trips left open by a power cut, and prune old GPS points. */
     suspend fun recover() {
@@ -116,6 +117,7 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
         lastFix = loc
         lastSpeedMs = speedMs
         lastFixWall = wall
+        if (loc.hasBearing() && kmh > 5) lastBearing = loc.bearing
         publish(kmh, fix = true)
     }
 
@@ -221,11 +223,12 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
             harshBrakes = t?.harshBrakes ?: 0,
             harshAccels = t?.harshAccels ?: 0,
             overspeedEvents = t?.overspeedEvents ?: 0,
+            bearing = if (fix) lastBearing else null,
         )
     }
 
     companion object {
-        const val MAX_ACCURACY_M = 60f          // worse than this → "no fix"
+        const val MAX_ACCURACY_M = 150f         // worse than this → "no fix" (first fixes are often rough)
         const val DISTANCE_ACCURACY_M = 35f     // only count distance from fixes at least this good
         const val STILL_KMH = 1.5
         const val START_KMH = 10.0

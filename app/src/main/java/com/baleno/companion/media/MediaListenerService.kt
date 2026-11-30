@@ -1,0 +1,31 @@
+package com.baleno.companion.media
+
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.Log
+
+/**
+ * Exists so the user can grant "Notification access". That access lets the app follow media
+ * sessions (Now Playing) and read navigation apps' turn-by-turn notifications. Nothing else is
+ * read or stored.
+ */
+class MediaListenerService : NotificationListenerService() {
+
+    override fun onListenerConnected() {
+        NowPlaying.start(applicationContext)
+        runCatching { activeNotifications?.forEach { NavWatcher.onPosted(this, it) } }
+            .onFailure { Log.w("MediaListener", "Could not read active notifications", it) }
+    }
+
+    override fun onListenerDisconnected() {
+        NavWatcher.clear()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        NavWatcher.onPosted(this, sbn)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        NavWatcher.onRemoved(sbn)
+    }
+}

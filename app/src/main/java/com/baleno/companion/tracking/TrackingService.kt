@@ -93,12 +93,21 @@ class TrackingService : Service(), TripTracker.Alerts {
     private val gnssCallback = object : GnssStatus.Callback() {
         override fun onSatelliteStatusChanged(status: GnssStatus) {
             var used = 0
-            for (i in 0 until status.satelliteCount) if (status.usedInFix(i)) used++
-            Gps.health.update { it.copy(satellitesInView = status.satelliteCount, satellitesUsed = used) }
+            var heard = 0
+            var best = 0f
+            for (i in 0 until status.satelliteCount) {
+                if (status.usedInFix(i)) used++
+                val cn0 = status.getCn0DbHz(i)
+                if (cn0 > 0f) heard++
+                if (cn0 > best) best = cn0
+            }
+            Gps.health.update {
+                it.copy(satellitesInView = status.satelliteCount, satellitesHeard = heard, satellitesUsed = used, bestSignalDb = best)
+            }
         }
 
         override fun onStopped() {
-            Gps.health.update { it.copy(satellitesInView = 0, satellitesUsed = 0) }
+            Gps.health.update { it.copy(satellitesInView = 0, satellitesHeard = 0, satellitesUsed = 0, bestSignalDb = 0f) }
         }
     }
 
@@ -249,7 +258,7 @@ class TrackingService : Service(), TripTracker.Alerts {
         scope.cancel()
         running = false
         Live.status.value = LiveStatus(tracking = false)
-        Gps.health.update { it.copy(serviceRunning = false, satellitesInView = 0, satellitesUsed = 0) }
+        Gps.health.update { it.copy(serviceRunning = false, satellitesInView = 0, satellitesHeard = 0, satellitesUsed = 0, bestSignalDb = 0f) }
         super.onDestroy()
     }
 

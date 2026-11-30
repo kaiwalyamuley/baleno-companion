@@ -15,6 +15,8 @@ data class LiveStatus(
     val harshBrakes: Int = 0,
     val harshAccels: Int = 0,
     val overspeedEvents: Int = 0,
+    /** Direction of travel in degrees (0 = north), when moving fast enough to know it. */
+    val bearing: Float? = null,
 )
 
 object Live {

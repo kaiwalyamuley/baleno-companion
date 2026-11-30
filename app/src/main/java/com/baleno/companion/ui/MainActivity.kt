@@ -149,7 +149,7 @@ fun AppRoot() {
                 modifier = Modifier.weight(1f).fillMaxHeight().padding(16.dp),
             ) { t ->
                 when (t) {
-                    Tab.Home -> HomeScreen(onOpenApps = { tab = Tab.Apps })
+                    Tab.Home -> HomeScreen()
                     Tab.Trips -> TripsScreen()
                     Tab.Service -> MaintenanceScreen()
                     Tab.Fuel -> FuelScreen()

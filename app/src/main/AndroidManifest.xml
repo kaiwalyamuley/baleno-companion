@@ -55,6 +55,17 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- "Notification access": powers Now Playing (media sessions) and turn-by-turn on Home. -->
+        <service
+            android:name=".media.MediaListenerService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".tracking.BootReceiver"
             android:exported="true">

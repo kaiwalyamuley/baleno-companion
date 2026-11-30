@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.baleno.companion.BalenoApp
 import com.baleno.companion.data.Repository
+import com.baleno.companion.media.NowPlaying
 import com.baleno.companion.tracking.Live
 import com.baleno.companion.tracking.TrackingService
 import com.baleno.companion.ui.theme.Accent
@@ -68,10 +69,13 @@ fun SettingsScreen() {
     var fuelPrice by remember { mutableStateOf(Fmt.num(s.fuelPricePerL, 2)) }
     var kmpl by remember { mutableStateOf(Fmt.num(s.defaultKmpl, 1)) }
     var name by remember { mutableStateOf(s.driverName) }
+    var homeAddr by remember { mutableStateOf(s.homeAddress) }
+    var workAddr by remember { mutableStateOf(s.workAddress) }
     val initialOdo = remember { Fmt.num(Repository.odometerKm(s), 0) }
     var odo by remember { mutableStateOf(initialOdo) }
 
     val hasLocation = rememberLocationPermission()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { NowPlaying.start(context) }
     val hasBackground = remember(hasLocation) { Perms.hasBackgroundLocation(context) }
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -152,6 +156,37 @@ fun SettingsScreen() {
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("GPS")
                 GpsDiagnostics()
+            }
+
+            Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
+                SectionTitle("Music & navigation")
+                val access by NowPlaying.hasAccess.collectAsState()
+                Row(Modifier.fillMaxWidth()) {
+                    Text("Notification access", modifier = Modifier.weight(1f))
+                    Text(if (access) "Allowed" else "Not allowed", color = if (access) Good else Warn)
+                }
+                Text(
+                    "Needed for Now Playing and for Google Maps turn-by-turn on the Home screen. " +
+                        "Only the music details and navigation instructions are read. Nothing is stored or sent anywhere.",
+                    style = MaterialTheme.typography.labelMedium, color = Muted,
+                )
+                OutlinedButton(onClick = { openNotificationAccess(context) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (access) "Notification access settings" else "Allow notification access")
+                }
+                OutlinedTextField(
+                    homeAddr, { homeAddr = it },
+                    label = { Text("Home address (for the Home button)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    workAddr, { workAddr = it },
+                    label = { Text("Work address (for the Work button)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                Button(onClick = {
+                    repo.prefs.update { it.copy(homeAddress = homeAddr.trim(), workAddress = workAddr.trim()) }
+                    Toast.makeText(context, "Addresses saved", Toast.LENGTH_SHORT).show()
+                }) { Text("Save addresses") }
             }
 
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {

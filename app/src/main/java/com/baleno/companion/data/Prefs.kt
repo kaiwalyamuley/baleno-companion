@@ -21,6 +21,8 @@ data class Settings(
     val useCarPhoto: Boolean = false,
     val welcomeAnimation: Boolean = true,
     val driverName: String = "",
+    val homeAddress: String = "",
+    val workAddress: String = "",
 )
 
 class Prefs(context: Context) {
@@ -51,6 +53,8 @@ class Prefs(context: Context) {
             useCarPhoto = sp.getBoolean("useCarPhoto", d.useCarPhoto),
             welcomeAnimation = sp.getBoolean("welcomeAnimation", d.welcomeAnimation),
             driverName = sp.getString("driverName", d.driverName) ?: "",
+            homeAddress = sp.getString("homeAddress", d.homeAddress) ?: "",
+            workAddress = sp.getString("workAddress", d.workAddress) ?: "",
         )
     }
 
@@ -69,6 +73,8 @@ class Prefs(context: Context) {
             .putBoolean("useCarPhoto", s.useCarPhoto)
             .putBoolean("welcomeAnimation", s.welcomeAnimation)
             .putString("driverName", s.driverName)
+            .putString("homeAddress", s.homeAddress)
+            .putString("workAddress", s.workAddress)
             .apply()
     }
 

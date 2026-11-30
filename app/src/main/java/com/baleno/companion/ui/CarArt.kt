@@ -228,6 +228,7 @@ fun CarHero(
     bodyColor: Color,
     night: Boolean,
     modifier: Modifier = Modifier,
+    topEnd: @Composable () -> Unit = {},
 ) {
     val speed by rememberUpdatedState(speedKmh.toFloat())
     var wheel by remember { mutableFloatStateOf(0f) }
@@ -280,11 +281,9 @@ fun CarHero(
             Column(Modifier.align(Alignment.TopStart).padding(18.dp)) {
                 Text(greeting.uppercase(), style = MaterialTheme.typography.labelMedium, color = Muted, letterSpacing = 2.sp)
                 Text("BALENO", fontSize = 30.sp, fontWeight = FontWeight.Light, letterSpacing = 8.sp, color = Color.White)
+                Text(Fmt.kmValue(odoKm), style = MaterialTheme.typography.labelLarge, color = Muted)
             }
-            Column(Modifier.align(Alignment.TopEnd).padding(18.dp), horizontalAlignment = Alignment.End) {
-                Text("ODOMETER", style = MaterialTheme.typography.labelMedium, color = Muted, letterSpacing = 2.sp)
-                Text(Fmt.kmValue(odoKm), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Light, color = Color.White)
-            }
+            Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) { topEnd() }
         }
     }
 }
