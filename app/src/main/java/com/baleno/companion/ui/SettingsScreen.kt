@@ -294,6 +294,27 @@ fun SettingsScreen() {
                     OutlinedButton(onClick = { openNotificationAccess(context) }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (access) "Notification access settings" else "Allow notification access")
                     }
+                    if (!access) {
+                        val lowRam = remember {
+                            (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
+                        }
+                        Text(
+                            buildString {
+                                append("Switch greyed out? ")
+                                if (lowRam) {
+                                    append("This head unit reports itself as a low-memory device, and Android then disables " +
+                                        "the notification access switch for every app. It can still be granted once from a computer with ADB (see the download page). ")
+                                } else {
+                                    append("Open App info below, tap ⋮ (top right) → \"Allow restricted settings\", then try the switch again. ")
+                                }
+                                append("Android ${Build.VERSION.RELEASE} · low-memory mode: ${if (lowRam) "yes" else "no"}")
+                            },
+                            style = MaterialTheme.typography.labelMedium, color = Warn,
+                        )
+                        OutlinedButton(onClick = { openAppSettings(context) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Open App info")
+                        }
+                    }
                 } else {
                     Text(
                         "Standard edition: Android only lets apps with notification access read other players' songs, " +

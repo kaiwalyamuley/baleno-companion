@@ -126,6 +126,19 @@
     Open this page on the car: <span class="url" id="pageurl">https://kaiwalyamuley.github.io/baleno-companion/</span>
   </div>
 
+  <h3 id="notification-access">Full edition: “Notification access” switch is greyed out</h3>
+  <div class="note">
+    <strong>1. Allow restricted settings.</strong> Head unit Settings → Apps → Baleno Companion → ⋮ (top right) → <b>Allow restricted settings</b>. Then go back and turn the switch on. If there's no ⋮ menu, go to step 2.<br><br>
+    <strong>2. Grant it once from a Windows laptop (ADB).</strong> Some head units run Android in “low-memory” mode, which locks this switch for every app. The app's Settings screen tells you if yours does.
+    <ol>
+      <li>On the head unit: Settings → About → tap <b>Build number</b> 7 times → Developer options → turn on <b>USB debugging</b> (or “ADB over network”). Note the head unit's Wi-Fi IP address.</li>
+      <li>On the laptop: download Google's <a href="https://developer.android.com/tools/releases/platform-tools">SDK Platform-Tools</a>, unzip, open PowerShell in that folder.</li>
+      <li>Connect by USB cable, or on the same Wi-Fi run: <span class="url">.\adb connect 192.168.x.x:5555</span> and accept the prompt on the screen.</li>
+      <li>Run: <span class="url">.\adb shell cmd notification allow_listener com.baleno.companion/com.baleno.companion.media.MediaListenerService</span></li>
+    </ol>
+    Open the app: Settings shows <b>Notification access: Allowed</b>, and song names and album art appear for every player. It stays on after restarts.
+  </div>
+
   <footer>
     <a href="https://github.com/kaiwalyamuley/baleno-companion/releases">All versions</a> ·
     <a href="https://github.com/kaiwalyamuley/baleno-companion">Source code</a> ·
