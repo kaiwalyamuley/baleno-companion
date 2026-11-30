@@ -189,6 +189,15 @@ fun SettingsScreen() {
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Music & navigation")
                 Row(Modifier.fillMaxWidth()) {
+                    Text("Edition", modifier = Modifier.weight(1f))
+                    Text(if (BuildConfig.MEDIA_ACCESS) "Full" else "Standard", color = Good)
+                }
+                val tick by rememberNow(2_000)
+                Row(Modifier.fillMaxWidth()) {
+                    Text("Song info source", modifier = Modifier.weight(1f))
+                    Text(remember(tick) { NowPlaying.sourceName() }, color = Muted)
+                }
+                Row(Modifier.fillMaxWidth()) {
                     Text("Map tab", modifier = Modifier.weight(1f))
                     Text(
                         if (BuildConfig.HAS_MAPS_KEY) "Google Maps" else "OpenStreetMap",
@@ -211,8 +220,10 @@ fun SettingsScreen() {
                     }
                 } else {
                     Text(
-                        "Standard edition: music Play/Pause/Next/Previous work from Home. Track names, album art " +
-                            "and Google Maps turn-by-turn need the Full edition (see the download page).",
+                        "Standard edition: music controls always work. Song names and album art appear only for players " +
+                            "that share them without permission (head-unit music/Bluetooth apps often do; Spotify needs " +
+                            "Settings → Device broadcast status; many streaming apps such as YouTube Music don't). " +
+                            "For every player, install the Full edition from the download page.",
                         style = MaterialTheme.typography.labelMedium, color = Muted,
                     )
                 }

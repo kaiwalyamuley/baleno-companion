@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.WeakHashMap
 
 data class Track(
     val title: String,
@@ -37,32 +38,47 @@ data class Track(
 }
 
 /**
- * Follows whatever app is playing media (head-unit music, Bluetooth audio, Spotify, YouTube Music…)
- * through Android's media sessions. Needs "Notification access" for this app.
+ * What's playing, from the best source available:
+ *  1. media sessions (Full edition + notification access),
+ *  2. a player's media notification (Full),
+ *  3. a direct "player link" to the app's media browser service (both editions, no permission),
+ *  4. public "metachanged" broadcasts (both editions, no art).
  */
 object NowPlaying {
     private const val TAG = "NowPlaying"
 
-    /** From media sessions (Full edition with notification access). Has album art. */
-    val track = MutableStateFlow<Track?>(null)
-    /** From public player broadcasts (works in both editions, no art). */
-    val broadcastTrack = MutableStateFlow<Track?>(null)
+    val track = MutableStateFlow<Track?>(null)              // 1
+    val notificationTrack = MutableStateFlow<Track?>(null)  // 2
+    val browserTrack = MutableStateFlow<Track?>(null)       // 3
+    val broadcastTrack = MutableStateFlow<Track?>(null)     // 4
     val hasAccess = MutableStateFlow(false)
-
-    /** True when we can control the player directly (otherwise use media keys). */
-    val hasController: Boolean get() = controller != null
 
     private val handler = Handler(Looper.getMainLooper())
     private var appContext: Context? = null
     private var manager: MediaSessionManager? = null
     private var controller: MediaController? = null
-    private var lastArtSource: Bitmap? = null
-    private var lastArt: ImageBitmap? = null
+    internal var notificationController: MediaController? = null
+    internal var browserController: MediaController? = null
+    private val artCache = WeakHashMap<Bitmap, ImageBitmap>()
+
+    /** Best controller for play/pause/next. Null → fall back to media keys. */
+    private val target: MediaController?
+        get() = controller ?: notificationController ?: browserController
+
+    val hasController: Boolean get() = target != null
+
+    /** For the Settings screen: where the song info currently comes from. */
+    fun sourceName(): String = when {
+        track.value != null -> "Media session"
+        notificationTrack.value != null -> "Music notification"
+        browserTrack.value != null -> "Player link (${browserTrack.value?.appName})"
+        broadcastTrack.value != null -> "Player broadcast (${broadcastTrack.value?.appName})"
+        else -> "None yet"
+    }
 
     private val callback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = publish()
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            // A different app may have just started playing.
             if (state?.state == PlaybackState.STATE_PLAYING) publish() else refresh()
         }
         override fun onSessionDestroyed() = refresh()
@@ -122,50 +138,53 @@ object NowPlaying {
     }
 
     private fun publish() {
+        val ctx = appContext
         val c = controller
-        val md = c?.metadata
-        if (c == null || md == null) {
-            track.value = null
-            return
-        }
+        track.value = if (ctx != null && c != null) trackOf(ctx, c) else null
+    }
+
+    /** Builds a [Track] from any media controller (session, notification or player link). */
+    fun trackOf(context: Context, c: MediaController): Track? {
+        val md = c.metadata ?: return null
         val ps = c.playbackState
         val title = md.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: ""
+        if (title.isBlank()) return null
         val artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
         val bitmap = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        if (bitmap !== lastArtSource) {
-            lastArtSource = bitmap
-            lastArt = bitmap?.let { runCatching { it.asImageBitmap() }.getOrNull() }
-        }
-        val pm = appContext?.packageManager
-        val appName = runCatching {
-            pm?.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0))?.toString()
-        }.getOrNull() ?: c.packageName
-
-        track.value = Track(
-            title = title.ifBlank { "Unknown track" },
+        return Track(
+            title = title,
             artist = artist,
-            appName = appName,
+            appName = appLabel(context, c.packageName),
             packageName = c.packageName,
-            art = lastArt,
+            art = bitmap?.let { art(it) },
             playing = ps?.state == PlaybackState.STATE_PLAYING,
-            positionMs = ps?.position ?: 0L,
+            positionMs = ps?.position ?: -1L,
             durationMs = md.getLong(MediaMetadata.METADATA_KEY_DURATION),
             positionAt = ps?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
             speed = ps?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
         )
     }
 
+    fun art(bitmap: Bitmap): ImageBitmap? = synchronized(artCache) {
+        artCache[bitmap] ?: runCatching { bitmap.asImageBitmap() }.getOrNull()?.also { artCache[bitmap] = it }
+    }
+
+    fun appLabel(context: Context, pkg: String): String = runCatching {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrNull() ?: pkg
+
     fun playPause() {
-        val c = controller ?: return
+        val c = target ?: return
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
         else c.transportControls.play()
     }
 
-    fun next() { controller?.transportControls?.skipToNext() }
-    fun previous() { controller?.transportControls?.skipToPrevious() }
+    fun next() { target?.transportControls?.skipToNext() }
+    fun previous() { target?.transportControls?.skipToPrevious() }
 }

@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baleno.companion.BalenoApp
 import com.baleno.companion.BuildConfig
+import com.baleno.companion.media.BrowserMeta
 import com.baleno.companion.media.NavWatcher
 import com.baleno.companion.media.NowPlaying
 import com.baleno.companion.media.Track
@@ -115,14 +116,21 @@ import kotlin.math.roundToInt
 fun NowPlayingBoard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val sessionTrack by NowPlaying.track.collectAsState()
+    val notificationTrack by NowPlaying.notificationTrack.collectAsState()
+    val browserTrack by NowPlaying.browserTrack.collectAsState()
     val broadcastTrack by NowPlaying.broadcastTrack.collectAsState()
     val access by NowPlaying.hasAccess.collectAsState()
     val am = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val now by rememberNow(1_000)
     val musicActive = remember(now) { am.isMusicActive }
 
-    val track: Track? = sessionTrack ?: broadcastTrack
+    val track: Track? = sessionTrack ?: notificationTrack ?: browserTrack ?: broadcastTrack
     val playing = (track?.playing ?: false) || musicActive
+
+    // Music playing but nobody told us the song: try linking to the player directly.
+    LaunchedEffect(now / 5_000) {
+        if (musicActive && (track == null || track.art == null && browserTrack == null)) BrowserMeta.maybeProbe(context)
+    }
 
     Panel(modifier, padding = 14.dp) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -150,6 +158,10 @@ fun NowPlayingBoard(modifier: Modifier = Modifier) {
                                 "Tap to show song names & album art",
                                 style = MaterialTheme.typography.labelMedium, color = Accent2,
                                 modifier = Modifier.pressable { openNotificationAccess(context) },
+                            )
+                            title.isBlank() && playing && !BuildConfig.MEDIA_ACCESS -> Text(
+                                "This player doesn't share song names with Standard. See Settings.",
+                                style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 2,
                             )
                             title.isBlank() -> Text("Start music or Bluetooth audio", style = MaterialTheme.typography.labelMedium, color = Muted)
                         }
