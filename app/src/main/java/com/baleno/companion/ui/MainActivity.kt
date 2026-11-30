@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MusicNote
 import com.baleno.companion.ui.theme.LocalPalette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -109,6 +110,7 @@ object Welcome {
 enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
     Map("Map", Icons.Filled.Map),
+    Music("Music", Icons.Filled.MusicNote),
     Trips("Trips", Icons.Filled.DirectionsCar),
     Service("Service", Icons.Filled.Build),
     Fuel("Fuel", Icons.Filled.LocalGasStation),
@@ -165,8 +167,13 @@ private fun AppContent(settings: com.baleno.companion.data.Settings) {
                 modifier = Modifier.weight(1f).fillMaxHeight().padding(16.dp),
             ) { t ->
                 when (t) {
-                    Tab.Home -> HomeScreen(onOpenMap = { tab = Tab.Map })
+                    Tab.Home -> if (settings.dashboardStyle == "detailed") {
+                        HomeScreen(onOpenMap = { tab = Tab.Map })
+                    } else {
+                        MinimalHome(onOpenMap = { tab = Tab.Map }, onOpenMusic = { tab = Tab.Music })
+                    }
                     Tab.Map -> MapScreen()
+                    Tab.Music -> MusicScreen()
                     Tab.Trips -> TripsScreen()
                     Tab.Service -> MaintenanceScreen()
                     Tab.Fuel -> FuelScreen()
@@ -200,10 +207,10 @@ private fun RailItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
                 .pressable(onClick)
                 .clip(RoundedCornerShape(16.dp))
                 .background(p.chip.copy(alpha = p.chip.alpha * 1.5f * bar))
-                .padding(vertical = 6.dp),
+                .padding(vertical = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(tab.icon, contentDescription = tab.label, tint = tint, modifier = Modifier.size(24.dp))
+            Icon(tab.icon, contentDescription = tab.label, tint = tint, modifier = Modifier.size(22.dp))
             Spacer(Modifier.height(1.dp))
             Text(tab.label, fontSize = 13.sp, color = tint, fontFamily = com.baleno.companion.ui.theme.Rajdhani, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }

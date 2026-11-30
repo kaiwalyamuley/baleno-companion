@@ -111,9 +111,11 @@ import kotlin.math.roundToInt
 
 // ───────────────────────────── Music ─────────────────────────────
 
-@OptIn(ExperimentalFoundationApi::class)
+/** Everything the music UIs need, from the best available source. */
+data class MusicUi(val track: Track?, val playing: Boolean, val access: Boolean, val now: Long, val am: AudioManager)
+
 @Composable
-fun NowPlayingBoard(modifier: Modifier = Modifier) {
+fun rememberMusicUi(): MusicUi {
     val context = LocalContext.current
     val sessionTrack by NowPlaying.track.collectAsState()
     val notificationTrack by NowPlaying.notificationTrack.collectAsState()
@@ -123,14 +125,24 @@ fun NowPlayingBoard(modifier: Modifier = Modifier) {
     val am = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val now by rememberNow(1_000)
     val musicActive = remember(now) { am.isMusicActive }
-
     val track: Track? = sessionTrack ?: notificationTrack ?: browserTrack ?: broadcastTrack
-    val playing = (track?.playing ?: false) || musicActive
-
     // Music playing but nobody told us the song: try linking to the player directly.
     LaunchedEffect(now / 5_000) {
         if (musicActive && (track == null || track.art == null && browserTrack == null)) BrowserMeta.maybeProbe(context)
     }
+    return MusicUi(track, (track?.playing ?: false) || musicActive, access, now, am)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun NowPlayingBoard(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val ui = rememberMusicUi()
+    val track = ui.track
+    val playing = ui.playing
+    val access = ui.access
+    val am = ui.am
+    val now = ui.now
 
     Panel(modifier, padding = 14.dp) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -180,13 +192,13 @@ fun NowPlayingBoard(modifier: Modifier = Modifier) {
     }
 }
 
-private fun playPause(context: Context) =
+internal fun playPause(context: Context) =
     if (NowPlaying.hasController) NowPlaying.playPause() else mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
 
-private fun next(context: Context) =
+internal fun next(context: Context) =
     if (NowPlaying.hasController) NowPlaying.next() else mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
 
-private fun previous(context: Context) =
+internal fun previous(context: Context) =
     if (NowPlaying.hasController) NowPlaying.previous() else mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
 
 private fun mediaKey(context: Context, code: Int) {
@@ -196,7 +208,7 @@ private fun mediaKey(context: Context, code: Int) {
 }
 
 @Composable
-private fun VolumeRow(am: AudioManager, tick: Long) {
+internal fun VolumeRow(am: AudioManager, tick: Long) {
     val max = remember { am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     var vol by remember { mutableIntStateOf(am.getStreamVolume(AudioManager.STREAM_MUSIC)) }
     // Follow changes from steering-wheel buttons too.
@@ -221,7 +233,7 @@ private fun VolumeRow(am: AudioManager, tick: Long) {
 
 /** Album art, or a spinning vinyl record when there's no art. */
 @Composable
-private fun ArtBox(art: ImageBitmap?, playing: Boolean, modifier: Modifier) {
+internal fun ArtBox(art: ImageBitmap?, playing: Boolean, modifier: Modifier) {
     val t = rememberInfiniteTransition(label = "art")
     val breathe by t.animateFloat(1f, 1.04f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "artScale")
     val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(4000, easing = LinearEasing)), label = "spin")
@@ -246,7 +258,7 @@ private fun ArtBox(art: ImageBitmap?, playing: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun TrackProgress(t: Track) {
+internal fun TrackProgress(t: Track) {
     val now by rememberNow(1_000)
     val pos = remember(now, t) { t.currentPositionMs(SystemClock.elapsedRealtime()) }
     if (t.durationMs > 0 && t.positionMs >= 0) {
@@ -266,7 +278,7 @@ private fun mmss(ms: Long): String {
 }
 
 @Composable
-private fun Equalizer(playing: Boolean) {
+internal fun Equalizer(playing: Boolean) {
     val t = rememberInfiniteTransition(label = "eq")
     val bars = listOf(420, 300, 520, 360, 460).map { d ->
         t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(d), RepeatMode.Reverse), label = "bar$d")
@@ -280,7 +292,7 @@ private fun Equalizer(playing: Boolean) {
 }
 
 @Composable
-private fun ControlButton(icon: ImageVector, big: Boolean = false, small: Boolean = false, onClick: () -> Unit) {
+internal fun ControlButton(icon: ImageVector, big: Boolean = false, small: Boolean = false, onClick: () -> Unit) {
     val size = when {
         big -> 50.dp
         small -> 34.dp
@@ -577,5 +589,5 @@ fun openMapsApp(context: Context) {
     startSafely(context, launch ?: Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")))
 }
 
-private fun openMusicApp(context: Context) =
+internal fun openMusicApp(context: Context) =
     startSafely(context, Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC))

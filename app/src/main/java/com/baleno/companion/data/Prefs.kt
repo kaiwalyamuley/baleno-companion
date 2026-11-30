@@ -27,6 +27,14 @@ data class Settings(
     val welcomeVoice: Boolean = true,
     /** "auto" (sunrise/sunset), "day" or "night". */
     val themeMode: String = "auto",
+    /** "minimal" or "detailed" Home dashboard. */
+    val dashboardStyle: String = "minimal",
+    /** Preferred music app package for search / quick picks ("" = first installed). */
+    val musicApp: String = "",
+    /** Recent music searches, newest first, newline-separated. */
+    val recentMusic: String = "",
+    /** Come back to the dashboard a few seconds after starting music in another app. */
+    val musicReturn: Boolean = true,
 )
 
 class Prefs(context: Context) {
@@ -62,6 +70,10 @@ class Prefs(context: Context) {
             welcomeSound = sp.getBoolean("welcomeSound", d.welcomeSound),
             welcomeVoice = sp.getBoolean("welcomeVoice", d.welcomeVoice),
             themeMode = sp.getString("themeMode", d.themeMode) ?: d.themeMode,
+            dashboardStyle = sp.getString("dashboardStyle", d.dashboardStyle) ?: d.dashboardStyle,
+            musicApp = sp.getString("musicApp", d.musicApp) ?: "",
+            recentMusic = sp.getString("recentMusic", d.recentMusic) ?: "",
+            musicReturn = sp.getBoolean("musicReturn", d.musicReturn),
         )
     }
 
@@ -85,6 +97,10 @@ class Prefs(context: Context) {
             .putBoolean("welcomeSound", s.welcomeSound)
             .putBoolean("welcomeVoice", s.welcomeVoice)
             .putString("themeMode", s.themeMode)
+            .putString("dashboardStyle", s.dashboardStyle)
+            .putString("musicApp", s.musicApp)
+            .putString("recentMusic", s.recentMusic)
+            .putBoolean("musicReturn", s.musicReturn)
             .apply()
     }
 

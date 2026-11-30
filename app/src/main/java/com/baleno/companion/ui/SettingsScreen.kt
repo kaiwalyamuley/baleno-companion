@@ -99,6 +99,26 @@ fun SettingsScreen() {
         ) {
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Appearance")
+                Text("Home dashboard", color = Muted, style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("minimal" to "Minimal", "detailed" to "Detailed").forEach { (style, label) ->
+                        val selected = s.dashboardStyle == style
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .pressable { repo.prefs.update { it.copy(dashboardStyle = style) } }
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .then(
+                                    if (selected) Modifier.background(com.baleno.companion.ui.theme.AccentBrush)
+                                    else Modifier.background(com.baleno.companion.ui.theme.LocalPalette.current.chip)
+                                )
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else com.baleno.companion.ui.theme.LocalPalette.current.text)
+                        }
+                    }
+                }
                 Text("Theme", color = Muted, style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("auto" to "Auto (sunrise/sunset)", "day" to "Day", "night" to "Night").forEach { (mode, label) ->
@@ -188,6 +208,7 @@ fun SettingsScreen() {
 
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Music & navigation")
+                SwitchRow("Return to dashboard after starting music", s.musicReturn) { v -> repo.prefs.update { it.copy(musicReturn = v) } }
                 Row(Modifier.fillMaxWidth()) {
                     Text("Edition", modifier = Modifier.weight(1f))
                     Text(if (BuildConfig.MEDIA_ACCESS) "Full" else "Standard", color = Good)

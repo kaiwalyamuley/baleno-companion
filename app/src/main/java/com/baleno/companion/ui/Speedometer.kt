@@ -52,7 +52,14 @@ private const val SWEEP_DEG = 270f
 
 /** 270° animated gauge: sweeps on start-up, springs to the speed, glows red when over the limit. */
 @Composable
-fun Speedometer(speedKmh: Double, hasFix: Boolean, limitKmh: Int, overspeed: Boolean, modifier: Modifier = Modifier) {
+fun Speedometer(
+    speedKmh: Double,
+    hasFix: Boolean,
+    limitKmh: Int,
+    overspeed: Boolean,
+    modifier: Modifier = Modifier,
+    minimal: Boolean = false,
+) {
     val target = if (hasFix) speedKmh.toFloat().coerceIn(0f, MAX_KMH) else 0f
     val speed by animateFloatAsState(target, spring(dampingRatio = 0.85f, stiffness = 50f), label = "speed")
 
@@ -67,7 +74,7 @@ fun Speedometer(speedKmh: Double, hasFix: Boolean, limitKmh: Int, overspeed: Boo
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().padding(6.dp)) {
             val d = min(size.width, size.height)
-            val stroke = d * 0.06f
+            val stroke = d * (if (minimal) 0.03f else 0.06f)
             val arcSize = Size(d - 2 * stroke, d - 2 * stroke)
             val topLeft = Offset((size.width - arcSize.width) / 2f, (size.height - arcSize.height) / 2f)
             val c = Offset(size.width / 2f, size.height / 2f)
@@ -77,7 +84,7 @@ fun Speedometer(speedKmh: Double, hasFix: Boolean, limitKmh: Int, overspeed: Boo
             drawArc(palette.track, START_DEG, SWEEP_DEG, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
 
             // Tick marks every 10 km/h, labelled ones every 30
-            for (i in 0..18) {
+            if (!minimal) for (i in 0..18) {
                 val ang = Math.toRadians((START_DEG + SWEEP_DEG * i / 18f).toDouble())
                 val major = i % 3 == 0
                 val r1 = r - stroke * 1.15f
@@ -93,7 +100,11 @@ fun Speedometer(speedKmh: Double, hasFix: Boolean, limitKmh: Int, overspeed: Boo
             // Speed-limit marker
             val limAng = Math.toRadians((START_DEG + SWEEP_DEG * (limitKmh / MAX_KMH).coerceIn(0f, 1f)).toDouble())
             val limDir = Offset(cos(limAng).toFloat(), sin(limAng).toFloat())
-            drawLine(Warn, c + limDir * (r - stroke * 0.5f), c + limDir * (r + stroke * 0.5f), strokeWidth = 4f, cap = StrokeCap.Round)
+            if (minimal) {
+                drawCircle(Warn, stroke * 0.45f, c + limDir * r)
+            } else {
+                drawLine(Warn, c + limDir * (r - stroke * 0.5f), c + limDir * (r + stroke * 0.5f), strokeWidth = 4f, cap = StrokeCap.Round)
+            }
 
             // Value arc: start-up sweep goes 0 → full → 0, then follows the speed
             val introFrac = if (intro.value < 0.5f) intro.value * 2f else (1f - intro.value) * 2f
@@ -113,9 +124,9 @@ fun Speedometer(speedKmh: Double, hasFix: Boolean, limitKmh: Int, overspeed: Boo
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 if (hasFix) speed.roundToInt().toString() else "--",
-                fontSize = 62.sp,
+                fontSize = if (minimal) 96.sp else 62.sp,
                 fontFamily = Orbitron,
-                fontWeight = FontWeight.Medium,
+                fontWeight = if (minimal) FontWeight.Normal else FontWeight.Medium,
                 color = numberColor,
             )
             Text("KM/H", fontSize = 15.sp, fontFamily = Rajdhani, fontWeight = FontWeight.Bold, letterSpacing = 5.sp, color = Muted)
