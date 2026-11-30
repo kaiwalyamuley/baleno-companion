@@ -23,6 +23,8 @@ data class Settings(
     val driverName: String = "",
     val homeAddress: String = "",
     val workAddress: String = "",
+    val welcomeSound: Boolean = true,
+    val welcomeVoice: Boolean = true,
 )
 
 class Prefs(context: Context) {
@@ -55,6 +57,8 @@ class Prefs(context: Context) {
             driverName = sp.getString("driverName", d.driverName) ?: "",
             homeAddress = sp.getString("homeAddress", d.homeAddress) ?: "",
             workAddress = sp.getString("workAddress", d.workAddress) ?: "",
+            welcomeSound = sp.getBoolean("welcomeSound", d.welcomeSound),
+            welcomeVoice = sp.getBoolean("welcomeVoice", d.welcomeVoice),
         )
     }
 
@@ -75,6 +79,8 @@ class Prefs(context: Context) {
             .putString("driverName", s.driverName)
             .putString("homeAddress", s.homeAddress)
             .putString("workAddress", s.workAddress)
+            .putBoolean("welcomeSound", s.welcomeSound)
+            .putBoolean("welcomeVoice", s.welcomeVoice)
             .apply()
     }
 

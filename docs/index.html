@@ -35,6 +35,7 @@
   .btn svg { width: 34px; height: 34px; flex: none; }
   .meta { text-align: center; color: var(--muted); font-size: 16px; min-height: 24px; }
   .meta a { color: var(--muted); }
+  .btn2 { min-height: 64px; font-size: 21px; background: transparent; color: var(--text); border: 2px solid var(--line); margin-top: 6px; }
 
   h3 { font-size: 24px; margin: 40px 0 14px; }
   .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
@@ -73,8 +74,13 @@
     <div class="dl">
       <a class="btn" id="download" href="https://github.com/kaiwalyamuley/baleno-companion/releases/latest/download/BalenoCompanion.apk">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
-        Download APK
+        Download Standard
       </a>
+      <div class="meta">Installs normally · recommended</div>
+      <a class="btn btn2" href="https://github.com/kaiwalyamuley/baleno-companion/releases/latest/download/BalenoCompanion-Full.apk">
+        Download Full
+      </a>
+      <div class="meta">+ track names &amp; Maps turn-by-turn · <a href="#full">needs one extra step</a></div>
       <div class="meta" id="meta">Latest version · Android 7.0 or newer</div>
     </div>
   </section>
@@ -91,6 +97,19 @@
     <br><strong>No browser on the head unit?</strong> Download the APK on a computer or phone, copy it to a USB stick, plug it into the car and open it with the head unit's file manager.
   </div>
 
+  <h3 id="full">Standard or Full?</h3>
+  <div class="note">
+    Both editions have everything: speedometer, trips, service, fuel, welcome animation and sound, compass and destination shortcuts, and music Play/Pause/Next/Previous on Home.
+    <br><strong>Full</strong> also shows the song title and album art, and Google Maps / Waze turn-by-turn directions on the Home screen. To do that it needs Android's <em>Notification access</em>.
+    Google Play Protect blocks apps that ask for that permission when they're installed from a browser (an anti-fraud rule), and shows <em>"App blocked to protect your device"</em> with no install option.
+  </div>
+  <ol class="steps">
+    <li><b>1</b><strong>Pause Play Protect</strong><span>Open <em>Play Store</em> → your profile icon → <em>Play Protect</em> → ⚙ → turn off <em>Scan apps with Play Protect</em>.</span></li>
+    <li><b>2</b><strong>Install Full</strong><span>Tap <em>Download Full</em> above and install it. It updates the Standard edition in place, keeping your data.</span></li>
+    <li><b>3</b><strong>Turn it back on</strong><span>Go back to Play Protect settings and switch scanning on again.</span></li>
+    <li><b>4</b><strong>Allow access</strong><span>On Home, tap <em>Tap here to show track names</em> and switch on Baleno Companion.</span></li>
+  </ol>
+
   <h3>What it does</h3>
   <div class="features">
     <div class="feature"><strong>Big speedometer</strong><span>GPS speed with a beep when you go over your limit.</span></div>
@@ -99,6 +118,8 @@
     <div class="feature"><strong>Service reminders</strong><span>Oil, filters, tyres, insurance and PUC, due by kilometres or by date.</span></div>
     <div class="feature"><strong>Fuel and mileage</strong><span>Log fills. Real km/l from full tank to full tank, plus total spend.</span></div>
     <div class="feature"><strong>Home screen and app drawer</strong><span>Can replace the head unit's launcher, with Navigate and Music buttons.</span></div>
+    <div class="feature"><strong>Welcome on every ignition</strong><span>Start-up animation, a chime and a spoken greeting with service reminders.</span></div>
+    <div class="feature"><strong>Now Playing and Navigation</strong><span>Music controls, compass and Home/Work/Petrol shortcuts on Home. Full edition adds track info and turn-by-turn.</span></div>
   </div>
 
   <div class="note">

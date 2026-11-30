@@ -2,6 +2,11 @@ package com.baleno.companion.tracking
 
 import android.annotation.SuppressLint
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.SystemClock
+import com.baleno.companion.ui.Welcome
+import com.baleno.companion.util.WelcomeAudio
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -111,6 +116,25 @@ class TrackingService : Service(), TripTracker.Alerts {
         }
     }
 
+    private var screenOffAt = 0L
+
+    /** Screen back on after a long "off" = ignition on for head units that sleep instead of rebooting. */
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOffAt = SystemClock.elapsedRealtime()
+                Intent.ACTION_SCREEN_ON -> {
+                    val off = screenOffAt
+                    screenOffAt = 0L
+                    if (off > 0 && SystemClock.elapsedRealtime() - off >= WAKE_MIN_OFF_MS) {
+                        WelcomeAudio.play(this@TrackingService)
+                        if (BalenoApp.repo.prefs.current.welcomeAnimation) Welcome.replay.value++
+                    }
+                }
+            }
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -150,6 +174,21 @@ class TrackingService : Service(), TripTracker.Alerts {
         running = true
         tone = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }.getOrNull()
         Live.status.value = Live.status.value.copy(tracking = true)
+
+        // Ignition = head unit just booted (cold start) …
+        if (!welcomedThisProcess && SystemClock.elapsedRealtime() < BOOT_WINDOW_MS) {
+            welcomedThisProcess = true
+            WelcomeAudio.play(this)
+        }
+        // … or woke from sleep (many units suspend on ACC off instead of shutting down).
+        ContextCompat.registerReceiver(
+            this, screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
 
         val tracker = TripTracker(BalenoApp.repo, this)
         scope.launch {
@@ -250,6 +289,7 @@ class TrackingService : Service(), TripTracker.Alerts {
     }
 
     override fun onDestroy() {
+        if (running) runCatching { unregisterReceiver(screenReceiver) }
         locationManager?.let {
             it.removeUpdates(listener)
             unregisterGnss(it)
@@ -276,6 +316,9 @@ class TrackingService : Service(), TripTracker.Alerts {
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "com.baleno.companion.action.STOP_TRACKING"
         const val ACTION_RESTART = "com.baleno.companion.action.RESTART_GPS"
+        private const val BOOT_WINDOW_MS = 10 * 60_000L      // started within 10 min of boot
+        private const val WAKE_MIN_OFF_MS = 2 * 60_000L      // screen was off at least 2 min
+        @Volatile private var welcomedThisProcess = false
 
         fun start(context: Context) = send(context, null)
 

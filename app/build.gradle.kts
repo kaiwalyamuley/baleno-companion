@@ -44,12 +44,30 @@ android {
         }
     }
 
+    // "full" declares a NotificationListenerService (Now Playing track info + Maps turn-by-turn).
+    // Play Protect in India blocks browser-installed apps that declare one, so "lite" (Standard)
+    // leaves it out and installs normally.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("lite") {
+            dimension = "edition"
+            buildConfigField("boolean", "MEDIA_ACCESS", "false")
+        }
+        create("full") {
+            dimension = "edition"
+            buildConfigField("boolean", "MEDIA_ACCESS", "true")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 ksp {

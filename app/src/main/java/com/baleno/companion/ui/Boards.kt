@@ -79,7 +79,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.media.AudioManager
+import android.view.KeyEvent
 import com.baleno.companion.BalenoApp
+import com.baleno.companion.BuildConfig
 import com.baleno.companion.media.NavWatcher
 import com.baleno.companion.media.NowPlaying
 import com.baleno.companion.media.Track
@@ -105,8 +108,8 @@ fun NowPlayingBoard(modifier: Modifier = Modifier) {
     val access by NowPlaying.hasAccess.collectAsState()
 
     Panel(modifier, padding = 14.dp) {
-        if (!access) {
-            AccessPrompt("Show what's playing and control it from here.", context)
+        if (!BuildConfig.MEDIA_ACCESS || !access) {
+            BasicMusicControls(showAccessLink = BuildConfig.MEDIA_ACCESS)
             return@Panel
         }
         val t = track
@@ -156,6 +159,52 @@ fun NowPlayingBoard(modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/**
+ * Works without any special permission: sends media keys to whichever app is playing and
+ * shows whether music is active. Used by the Standard edition, or before access is granted.
+ */
+@Composable
+private fun BasicMusicControls(showAccessLink: Boolean) {
+    val context = LocalContext.current
+    val am = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val now by rememberNow(1_000)
+    val active = remember(now) { am.isMusicActive }
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        ArtBox(null, playing = active, Modifier.fillMaxHeight().aspectRatio(1f))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BoardLabel("MUSIC", Modifier.weight(1f))
+                Equalizer(active)
+            }
+            Text(if (active) "Playing" else "Not playing", style = MaterialTheme.typography.titleMedium)
+            if (showAccessLink) {
+                Text(
+                    "Tap here to show track names",
+                    style = MaterialTheme.typography.labelMedium, color = Accent2,
+                    modifier = Modifier.pressable { openNotificationAccess(context) },
+                )
+            } else {
+                Text("Controls whichever app is playing", style = MaterialTheme.typography.labelMedium, color = Muted)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                ControlButton(Icons.Filled.SkipPrevious) { mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+                ControlButton(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, big = true) {
+                    mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                }
+                ControlButton(Icons.Filled.SkipNext) { mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT) }
+                ControlButton(Icons.Filled.MusicNote) { openMusicApp(context) }
+            }
+        }
+    }
+}
+
+private fun mediaKey(context: Context, code: Int) {
+    val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
 }
 
 @Composable
@@ -302,7 +351,7 @@ fun NavigationBoard(modifier: Modifier = Modifier) {
             DestinationChip("Petrol", Icons.Filled.LocalGasStation, Modifier.weight(1f)) { searchNearby(context, "petrol pump") }
             DestinationChip("Search", Icons.Filled.Search, Modifier.weight(1f)) { openMaps(context) }
         }
-        if (!access) {
+        if (BuildConfig.MEDIA_ACCESS && !access) {
             Text(
                 "Allow notification access (Settings) to see turn-by-turn here.",
                 style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(top = 6.dp),

@@ -51,18 +51,18 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
 
-      - name: Build release APK
+      - name: Build release APKs (Standard + Full)
         if: steps.ks.outputs.ok == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+        run: gradle :app:assembleLiteRelease :app:assembleFullRelease --no-daemon --stacktrace
 
-      - name: Name the APK
+      - name: Name the APKs
         if: steps.ks.outputs.ok == 'true'
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/BalenoCompanion.apk
-          cp app/build/outputs/apk/release/app-release.apk "out/BalenoCompanion-v0.1.${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/lite/release/app-lite-release.apk out/BalenoCompanion.apk
+          cp app/build/outputs/apk/full/release/app-full-release.apk out/BalenoCompanion-Full.apk
           rm -f app/release.jks
           ls -la out
 
@@ -76,8 +76,11 @@ jobs:
           body: |
             Automatic build from commit ${{ github.sha }}.
 
-            Install on the head unit: download **BalenoCompanion.apk**, open it, allow "Install unknown apps" if asked.
-            Updating keeps your trips and settings.
+            - **BalenoCompanion.apk** (Standard): installs normally.
+            - **BalenoCompanion-Full.apk** (Full): adds track names/album art and Google Maps turn-by-turn on Home.
+              Play Protect blocks it from browser installs; see the download page for how to install.
+
+            Updating keeps your trips and settings. You can switch between editions at any time.
           files: |
             out/BalenoCompanion.apk
-            out/BalenoCompanion-v0.1.${{ github.run_number }}.apk
+            out/BalenoCompanion-Full.apk

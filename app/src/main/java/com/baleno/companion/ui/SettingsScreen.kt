@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.baleno.companion.BalenoApp
+import com.baleno.companion.BuildConfig
+import com.baleno.companion.util.WelcomeAudio
 import com.baleno.companion.data.Repository
 import com.baleno.companion.media.NowPlaying
 import com.baleno.companion.tracking.Live
@@ -123,7 +125,12 @@ fun SettingsScreen() {
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 SwitchRow("Welcome animation on start", s.welcomeAnimation) { v -> repo.prefs.update { it.copy(welcomeAnimation = v) } }
-                OutlinedButton(onClick = { Welcome.replay.value++ }) { Text("Play welcome now") }
+                SwitchRow("Welcome chime on ignition", s.welcomeSound) { v -> repo.prefs.update { it.copy(welcomeSound = v) } }
+                SwitchRow("Spoken greeting on ignition", s.welcomeVoice) { v -> repo.prefs.update { it.copy(welcomeVoice = v) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { Welcome.replay.value++ }) { Text("Play animation") }
+                    OutlinedButton(onClick = { WelcomeAudio.play(context, test = true) }) { Text("Test sound") }
+                }
             }
 
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
@@ -160,18 +167,26 @@ fun SettingsScreen() {
 
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Music & navigation")
-                val access by NowPlaying.hasAccess.collectAsState()
-                Row(Modifier.fillMaxWidth()) {
-                    Text("Notification access", modifier = Modifier.weight(1f))
-                    Text(if (access) "Allowed" else "Not allowed", color = if (access) Good else Warn)
-                }
-                Text(
-                    "Needed for Now Playing and for Google Maps turn-by-turn on the Home screen. " +
-                        "Only the music details and navigation instructions are read. Nothing is stored or sent anywhere.",
-                    style = MaterialTheme.typography.labelMedium, color = Muted,
-                )
-                OutlinedButton(onClick = { openNotificationAccess(context) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (access) "Notification access settings" else "Allow notification access")
+                if (BuildConfig.MEDIA_ACCESS) {
+                    val access by NowPlaying.hasAccess.collectAsState()
+                    Row(Modifier.fillMaxWidth()) {
+                        Text("Notification access", modifier = Modifier.weight(1f))
+                        Text(if (access) "Allowed" else "Not allowed", color = if (access) Good else Warn)
+                    }
+                    Text(
+                        "Needed for track names and for Google Maps turn-by-turn on the Home screen. " +
+                            "Only the music details and navigation instructions are read. Nothing is stored or sent anywhere.",
+                        style = MaterialTheme.typography.labelMedium, color = Muted,
+                    )
+                    OutlinedButton(onClick = { openNotificationAccess(context) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (access) "Notification access settings" else "Allow notification access")
+                    }
+                } else {
+                    Text(
+                        "Standard edition: music Play/Pause/Next/Previous work from Home. Track names, album art " +
+                            "and Google Maps turn-by-turn need the Full edition (see the download page).",
+                        style = MaterialTheme.typography.labelMedium, color = Muted,
+                    )
                 }
                 OutlinedTextField(
                     homeAddr, { homeAddr = it },
