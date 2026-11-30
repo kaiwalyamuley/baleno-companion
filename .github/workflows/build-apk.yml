@@ -55,7 +55,12 @@ jobs:
         if: steps.ks.outputs.ok == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle :app:assembleLiteRelease :app:assembleFullRelease --no-daemon --stacktrace
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          if [ -z "$MAPS_API_KEY" ]; then echo "::notice::No MAPS_API_KEY secret: Map screen will show setup steps."; fi
+          # Public signing-certificate fingerprint, for restricting the Maps key to this app.
+          keytool -list -v -keystore app/release.jks -storepass "$KEYSTORE_PASSWORD" | grep -E "SHA1:" | sed 's/^\s*/Signing cert /'
+          gradle :app:assembleLiteRelease :app:assembleFullRelease --no-daemon --stacktrace
 
       - name: Name the APKs
         if: steps.ks.outputs.ok == 'true'

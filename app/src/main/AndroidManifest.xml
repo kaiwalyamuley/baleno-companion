@@ -55,6 +55,11 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- Google Maps SDK key, injected at build time from the MAPS_API_KEY secret. -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${MAPS_API_KEY}" />
+
         <!-- The notification-access service is declared only in src/full/AndroidManifest.xml. -->
 
         <receiver

@@ -3,21 +3,24 @@ package com.baleno.companion.ui
 import android.content.Context
 import android.content.Intent
 import android.location.Geocoder
+import android.media.AudioManager
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
@@ -42,8 +45,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -58,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,9 +72,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -79,8 +88,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.media.AudioManager
-import android.view.KeyEvent
 import com.baleno.companion.BalenoApp
 import com.baleno.companion.BuildConfig
 import com.baleno.companion.media.NavWatcher
@@ -92,114 +99,83 @@ import com.baleno.companion.ui.theme.Accent
 import com.baleno.companion.ui.theme.Accent2
 import com.baleno.companion.ui.theme.AccentBrush
 import com.baleno.companion.ui.theme.Cyan
+import com.baleno.companion.ui.theme.LocalPalette
 import com.baleno.companion.ui.theme.Muted
+import com.baleno.companion.ui.theme.Orbitron
+import com.baleno.companion.ui.theme.Rajdhani
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// ───────────────────────────── Now Playing ─────────────────────────────
+// ───────────────────────────── Music ─────────────────────────────
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NowPlayingBoard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val track by NowPlaying.track.collectAsState()
+    val sessionTrack by NowPlaying.track.collectAsState()
+    val broadcastTrack by NowPlaying.broadcastTrack.collectAsState()
     val access by NowPlaying.hasAccess.collectAsState()
+    val am = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val now by rememberNow(1_000)
+    val musicActive = remember(now) { am.isMusicActive }
+
+    val track: Track? = sessionTrack ?: broadcastTrack
+    val playing = (track?.playing ?: false) || musicActive
 
     Panel(modifier, padding = 14.dp) {
-        if (!BuildConfig.MEDIA_ACCESS || !access) {
-            BasicMusicControls(showAccessLink = BuildConfig.MEDIA_ACCESS)
-            return@Panel
-        }
-        val t = track
-        if (t == null) {
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                ArtBox(null, playing = false, Modifier.fillMaxHeight().aspectRatio(1f))
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    BoardLabel("NOW PLAYING")
-                    Text("Nothing playing", style = MaterialTheme.typography.titleMedium)
-                    Text("Start music or Bluetooth audio", color = Muted, style = MaterialTheme.typography.labelMedium)
-                }
-                ControlButton(Icons.Filled.MusicNote, big = true) { openMusicApp(context) }
-            }
-            return@Panel
-        }
-
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            ArtBox(t.art, t.playing, Modifier.fillMaxHeight().aspectRatio(1f))
+            ArtBox(track?.art, playing, Modifier.size(118.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BoardLabel(t.appName.uppercase(), Modifier.weight(1f))
-                    Equalizer(t.playing)
+                    BoardLabel((track?.appName ?: "Music").uppercase(), Modifier.weight(1f))
+                    Equalizer(playing)
                 }
                 AnimatedContent(
-                    targetState = t.title to t.artist,
+                    targetState = (track?.title ?: "") to (track?.artist ?: ""),
                     transitionSpec = { (fadeIn(tween(300)) + slideInHorizontally(tween(350)) { it / 6 }) togetherWith fadeOut(tween(150)) },
                     label = "track",
                 ) { (title, artist) ->
                     Column {
                         Text(
-                            title, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                            title.ifBlank { if (playing) "Playing" else "Nothing playing" },
+                            fontFamily = Rajdhani, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1,
                             modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
                         )
-                        if (artist.isNotBlank()) {
-                            Text(artist, color = Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        when {
+                            artist.isNotBlank() -> Text(artist, color = Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BuildConfig.MEDIA_ACCESS && !access -> Text(
+                                "Tap to show song names & album art",
+                                style = MaterialTheme.typography.labelMedium, color = Accent2,
+                                modifier = Modifier.pressable { openNotificationAccess(context) },
+                            )
+                            title.isBlank() -> Text("Start music or Bluetooth audio", style = MaterialTheme.typography.labelMedium, color = Muted)
                         }
                     }
                 }
-                TrackProgress(t)
+                if (track != null) TrackProgress(track)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    ControlButton(Icons.Filled.SkipPrevious) { NowPlaying.previous() }
-                    ControlButton(if (t.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, big = true) { NowPlaying.playPause() }
-                    ControlButton(Icons.Filled.SkipNext) { NowPlaying.next() }
+                    ControlButton(Icons.Filled.SkipPrevious) { previous(context) }
+                    ControlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, big = true) { playPause(context) }
+                    ControlButton(Icons.Filled.SkipNext) { next(context) }
+                    ControlButton(Icons.Filled.MusicNote) { openMusicApp(context) }
                 }
+                VolumeRow(am, now)
             }
         }
     }
 }
 
-/**
- * Works without any special permission: sends media keys to whichever app is playing and
- * shows whether music is active. Used by the Standard edition, or before access is granted.
- */
-@Composable
-private fun BasicMusicControls(showAccessLink: Boolean) {
-    val context = LocalContext.current
-    val am = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    val now by rememberNow(1_000)
-    val active = remember(now) { am.isMusicActive }
-    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        ArtBox(null, playing = active, Modifier.fillMaxHeight().aspectRatio(1f))
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BoardLabel("MUSIC", Modifier.weight(1f))
-                Equalizer(active)
-            }
-            Text(if (active) "Playing" else "Not playing", style = MaterialTheme.typography.titleMedium)
-            if (showAccessLink) {
-                Text(
-                    "Tap here to show track names",
-                    style = MaterialTheme.typography.labelMedium, color = Accent2,
-                    modifier = Modifier.pressable { openNotificationAccess(context) },
-                )
-            } else {
-                Text("Controls whichever app is playing", style = MaterialTheme.typography.labelMedium, color = Muted)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                ControlButton(Icons.Filled.SkipPrevious) { mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
-                ControlButton(if (active) Icons.Filled.Pause else Icons.Filled.PlayArrow, big = true) {
-                    mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-                }
-                ControlButton(Icons.Filled.SkipNext) { mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT) }
-                ControlButton(Icons.Filled.MusicNote) { openMusicApp(context) }
-            }
-        }
-    }
-}
+private fun playPause(context: Context) =
+    if (NowPlaying.hasController) NowPlaying.playPause() else mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+
+private fun next(context: Context) =
+    if (NowPlaying.hasController) NowPlaying.next() else mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
+
+private fun previous(context: Context) =
+    if (NowPlaying.hasController) NowPlaying.previous() else mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
 
 private fun mediaKey(context: Context, code: Int) {
     val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -208,21 +184,51 @@ private fun mediaKey(context: Context, code: Int) {
 }
 
 @Composable
-private fun ArtBox(art: androidx.compose.ui.graphics.ImageBitmap?, playing: Boolean, modifier: Modifier) {
-    val breathe = rememberInfiniteTransition(label = "art")
-    val s by breathe.animateFloat(1f, 1.04f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "artScale")
-    val scale = if (playing) s else 1f
-    Box(
-        modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.linearGradient(listOf(Accent.copy(alpha = 0.55f), Cyan.copy(alpha = 0.35f)))),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (art != null) {
-            Image(art, contentDescription = "Album art", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+private fun VolumeRow(am: AudioManager, tick: Long) {
+    val max = remember { am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var vol by remember { mutableIntStateOf(am.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+    // Follow changes from steering-wheel buttons too.
+    LaunchedEffect(tick) { vol = am.getStreamVolume(AudioManager.STREAM_MUSIC) }
+    fun change(direction: Int) {
+        runCatching { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0) }
+        vol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ControlButton(Icons.AutoMirrored.Filled.VolumeDown, small = true) { change(AudioManager.ADJUST_LOWER) }
+        Spacer(Modifier.width(8.dp))
+        GradientProgress(vol.toFloat() / max, AccentBrush, Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            vol.toString().padStart(2, '0'),
+            fontFamily = Orbitron, fontSize = 14.sp, color = Muted,
+            modifier = Modifier.width(26.dp),
+        )
+        ControlButton(Icons.AutoMirrored.Filled.VolumeUp, small = true) { change(AudioManager.ADJUST_RAISE) }
+    }
+}
+
+/** Album art, or a spinning vinyl record when there's no art. */
+@Composable
+private fun ArtBox(art: ImageBitmap?, playing: Boolean, modifier: Modifier) {
+    val t = rememberInfiniteTransition(label = "art")
+    val breathe by t.animateFloat(1f, 1.04f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "artScale")
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(4000, easing = LinearEasing)), label = "spin")
+    AnimatedContent(art, transitionSpec = { (fadeIn(tween(400)) + scaleIn(initialScale = 0.9f)) togetherWith fadeOut(tween(200)) }, label = "artSwap", modifier = modifier) { a ->
+        if (a != null) {
+            val s = if (playing) breathe else 1f
+            Image(
+                a, contentDescription = "Album art", contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = s; scaleY = s }.clip(RoundedCornerShape(16.dp)),
+            )
         } else {
-            Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
+            Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = if (playing) spin else 0f }) {
+                val r = size.minDimension / 2f
+                drawCircle(Color(0xFF111418), r)
+                for (i in 1..5) drawCircle(Color(0xFF262B33), r * (0.45f + i * 0.1f), style = Stroke(1.2f))
+                drawCircle(Brush.linearGradient(listOf(Accent, Accent2)), r * 0.34f)
+                drawCircle(Color(0xFF111418), r * 0.06f)
+                drawArc(Color.White.copy(alpha = 0.10f), -60f, 50f, false, style = Stroke(r * 0.5f), topLeft = Offset(r * 0.5f, r * 0.5f), size = Size(r, r))
+            }
         }
     }
 }
@@ -231,13 +237,13 @@ private fun ArtBox(art: androidx.compose.ui.graphics.ImageBitmap?, playing: Bool
 private fun TrackProgress(t: Track) {
     val now by rememberNow(1_000)
     val pos = remember(now, t) { t.currentPositionMs(SystemClock.elapsedRealtime()) }
-    if (t.durationMs > 0) {
-        Column {
-            GradientProgress(pos.toFloat() / t.durationMs, AccentBrush, Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                Text(mmss(pos), style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.weight(1f))
-                Text(mmss(t.durationMs), style = MaterialTheme.typography.labelMedium, color = Muted)
-            }
+    if (t.durationMs > 0 && t.positionMs >= 0) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(mmss(pos), fontFamily = Orbitron, fontSize = 12.sp, color = Muted)
+            Spacer(Modifier.width(8.dp))
+            GradientProgress(pos.toFloat() / t.durationMs, AccentBrush, Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Text(mmss(t.durationMs), fontFamily = Orbitron, fontSize = 12.sp, color = Muted)
         }
     }
 }
@@ -247,11 +253,10 @@ private fun mmss(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
-/** Little animated bars while music plays. */
 @Composable
 private fun Equalizer(playing: Boolean) {
     val t = rememberInfiniteTransition(label = "eq")
-    val bars = listOf(420, 300, 520, 360).map { d ->
+    val bars = listOf(420, 300, 520, 360, 460).map { d ->
         t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(d), RepeatMode.Reverse), label = "bar$d")
     }
     Row(Modifier.height(16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
@@ -263,129 +268,160 @@ private fun Equalizer(playing: Boolean) {
 }
 
 @Composable
-private fun ControlButton(icon: ImageVector, big: Boolean = false, onClick: () -> Unit) {
-    val size = if (big) 52.dp else 42.dp
+private fun ControlButton(icon: ImageVector, big: Boolean = false, small: Boolean = false, onClick: () -> Unit) {
+    val size = when {
+        big -> 50.dp
+        small -> 34.dp
+        else -> 40.dp
+    }
+    val chip = LocalPalette.current.chip
     Box(
         Modifier
             .pressable(onClick)
             .size(size)
             .clip(CircleShape)
-            .then(if (big) Modifier.background(AccentBrush) else Modifier.background(Color(0x1FFFFFFF))),
+            .then(if (big) Modifier.background(AccentBrush) else Modifier.background(chip)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (big) 30.dp else 24.dp))
+        Icon(
+            icon, contentDescription = null,
+            tint = if (big) Color.White else LocalPalette.current.text,
+            modifier = Modifier.size(if (big) 28.dp else if (small) 18.dp else 22.dp),
+        )
     }
 }
 
 // ───────────────────────────── Navigation ─────────────────────────────
 
 @Composable
-fun NavigationBoard(modifier: Modifier = Modifier) {
+fun NavigationBoard(onOpenMap: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val nav by NavWatcher.instruction.collectAsState()
-    val access by NowPlaying.hasAccess.collectAsState()
     val live by Live.status.collectAsState()
     val settings by BalenoApp.repo.settings.collectAsState()
 
-    Panel(modifier, padding = 16.dp) {
-        val n = nav
-        if (n != null) {
-            // Active turn-by-turn from Google Maps / Waze / Mappls…
-            val pulse = rememberInfiniteTransition(label = "turn")
-            val glow by pulse.animateFloat(0.35f, 0.9f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "turnGlow")
-            Column(
-                Modifier.fillMaxSize().pressable {
-                    runCatching { n.open?.send() }.onFailure { openMaps(context) }
-                },
-            ) {
-                BoardLabel("NAVIGATING · ${n.appName.uppercase()}")
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(84.dp).clip(CircleShape)
-                            .background(Brush.radialGradient(listOf(Accent.copy(alpha = glow), Accent2.copy(alpha = 0.25f)))),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val arrow = n.arrow
-                        if (arrow != null) {
-                            Image(arrow, contentDescription = "Next turn", colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(56.dp))
-                        } else {
-                            Text("↑", fontSize = 44.sp, color = Color.White)
+    Panel(modifier, padding = 0.dp) {
+        Box(Modifier.fillMaxSize()) {
+            // Background: live Google map (with key) or compass
+            if (BuildConfig.HAS_MAPS_KEY) {
+                LiveMiniMap(Modifier.fillMaxSize())
+            }
+            Column(Modifier.fillMaxSize().padding(14.dp)) {
+                val n = nav
+                if (n != null) {
+                    TurnCard(n.distance, n.instruction, n.eta, n.appName, n.arrow) {
+                        runCatching { n.open?.send() }.onFailure { onOpenMap() }
+                    }
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BoardLabel("NAVIGATION", Modifier.weight(1f))
+                        MapButton(onOpenMap)
+                    }
+                    if (!BuildConfig.HAS_MAPS_KEY) {
+                        Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Compass(live.bearing, Modifier.fillMaxHeight(0.9f).aspectRatio(1f))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                val b = live.bearing
+                                Text(
+                                    if (b != null) "Heading ${compassPoint(b)}" else "Not moving",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                PlaceName()
+                            }
                         }
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    AnimatedContent(n.distance, label = "dist") { d ->
-                        Text(d, fontSize = 34.sp, fontWeight = FontWeight.Light, color = Color.White, maxLines = 2)
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(n.instruction, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.weight(1f))
-                if (n.eta.isNotBlank()) {
-                    Text(n.eta, style = MaterialTheme.typography.bodyMedium, color = Cyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DestinationChip("Home", Icons.Filled.Home, Modifier.weight(1f)) { navigateTo(context, settings.homeAddress, "Home") }
+                    DestinationChip("Work", Icons.Filled.Work, Modifier.weight(1f)) { navigateTo(context, settings.workAddress, "Work") }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DestinationChip("Petrol", Icons.Filled.LocalGasStation, Modifier.weight(1f)) { searchNearby(context, "petrol pump") }
+                    DestinationChip("Search", Icons.Filled.Search, Modifier.weight(1f)) { onOpenMap() }
                 }
             }
-            return@Panel
         }
+    }
+}
 
-        // Not navigating: compass, where you are, quick destinations
-        BoardLabel("NAVIGATION")
-        Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Compass(live.bearing, Modifier.fillMaxHeight().aspectRatio(1f))
+@Composable
+private fun MapButton(onClick: () -> Unit) {
+    Row(
+        Modifier.pressable(onClick).clip(RoundedCornerShape(12.dp)).background(AccentBrush)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Map, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("MAP", style = MaterialTheme.typography.labelMedium, color = Color.White)
+    }
+}
+
+/** Next manoeuvre card, shared by the Home board and the Map screen. */
+@Composable
+fun TurnCard(distance: String, instruction: String, eta: String, appName: String, arrow: ImageBitmap?, onClick: () -> Unit) {
+    val pulse = rememberInfiniteTransition(label = "turn")
+    val glow by pulse.animateFloat(0.35f, 0.9f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "turnGlow")
+    Column(
+        Modifier.fillMaxWidth().pressable(onClick).clip(RoundedCornerShape(18.dp))
+            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(18.dp)).padding(12.dp),
+    ) {
+        BoardLabel("NAVIGATING · ${appName.uppercase()}")
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(64.dp).clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(Accent.copy(alpha = glow), Accent2.copy(alpha = 0.3f)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (arrow != null) {
+                    Image(arrow, contentDescription = "Next turn", colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(44.dp))
+                } else {
+                    Text("↑", fontSize = 34.sp, color = Color.White)
+                }
+            }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                val b = live.bearing
-                Text(
-                    if (b != null) "Heading ${compassPoint(b)}" else "Not moving",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                PlaceName()
+            AnimatedContent(distance, label = "dist") { d ->
+                Text(d, fontFamily = Orbitron, fontSize = 26.sp, fontWeight = FontWeight.Medium, maxLines = 2)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DestinationChip("Home", Icons.Filled.Home, Modifier.weight(1f)) { navigateTo(context, settings.homeAddress, "Home") }
-            DestinationChip("Work", Icons.Filled.Work, Modifier.weight(1f)) { navigateTo(context, settings.workAddress, "Work") }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DestinationChip("Petrol", Icons.Filled.LocalGasStation, Modifier.weight(1f)) { searchNearby(context, "petrol pump") }
-            DestinationChip("Search", Icons.Filled.Search, Modifier.weight(1f)) { openMaps(context) }
-        }
-        if (BuildConfig.MEDIA_ACCESS && !access) {
-            Text(
-                "Allow notification access (Settings) to see turn-by-turn here.",
-                style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(top = 6.dp),
-            )
+        Spacer(Modifier.height(6.dp))
+        Text(instruction, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (eta.isNotBlank()) {
+            Text(eta, style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.info, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
 private fun Compass(bearing: Float?, modifier: Modifier) {
-    // Rotate the dial the short way round, smoothly.
     val rotation = remember { Animatable(0f) }
     LaunchedEffect(bearing) {
         if (bearing == null) return@LaunchedEffect
-        val target = -bearing
-        var delta = (target - rotation.value) % 360f
+        var delta = (-bearing - rotation.value) % 360f
         if (delta > 180f) delta -= 360f
         if (delta < -180f) delta += 360f
         rotation.animateTo(rotation.value + delta, tween(700, easing = FastOutSlowInEasing))
     }
     val idle = rememberInfiniteTransition(label = "compassIdle")
-    val sweep by idle.animateFloat(0f, 360f, infiniteRepeatable(tween(6000)), label = "radar")
+    val sweep by idle.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "radar")
     val active = bearing != null
+    val p = LocalPalette.current
     Canvas(modifier) {
         val r = size.minDimension / 2f
         val c = center
-        drawCircle(Color(0x14FFFFFF), r, c)
-        drawCircle(Color(0x33FFFFFF), r - 1f, c, style = Stroke(1.5f))
+        drawCircle(p.chip, r, c)
+        drawCircle(p.tickMinor, r - 1f, c, style = Stroke(1.5f))
         if (!active) {
-            // slow radar sweep while waiting for movement
             rotate(sweep, c) {
                 drawArc(
                     Brush.sweepGradient(listOf(Color.Transparent, Cyan.copy(alpha = 0.35f)), c),
-                    0f, 90f, true, topLeft = Offset(c.x - r, c.y - r), size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
+                    0f, 90f, true, topLeft = Offset(c.x - r, c.y - r), size = Size(r * 2, r * 2),
                 )
             }
         }
@@ -393,19 +429,17 @@ private fun Compass(bearing: Float?, modifier: Modifier) {
             for (i in 0 until 12) {
                 rotate(i * 30f, c) {
                     drawLine(
-                        if (i % 3 == 0) Color(0xAAFFFFFF) else Color(0x44FFFFFF),
+                        if (i % 3 == 0) p.tick else p.tickMinor,
                         Offset(c.x, c.y - r + 4f), Offset(c.x, c.y - r + if (i % 3 == 0) 14f else 9f),
                         strokeWidth = 2f,
                     )
                 }
             }
-            // North marker
             val north = Path().apply {
                 moveTo(c.x, c.y - r + 16f); lineTo(c.x - 6f, c.y - r + 28f); lineTo(c.x + 6f, c.y - r + 28f); close()
             }
             drawPath(north, Accent)
         }
-        // Car arrow (always points up = direction of travel)
         val arrow = Path().apply {
             moveTo(c.x, c.y - r * 0.38f)
             lineTo(c.x + r * 0.22f, c.y + r * 0.28f)
@@ -413,11 +447,10 @@ private fun Compass(bearing: Float?, modifier: Modifier) {
             lineTo(c.x - r * 0.22f, c.y + r * 0.28f)
             close()
         }
-        drawPath(arrow, if (active) Color.White else Color(0x66FFFFFF))
+        drawPath(arrow, if (active) p.text else p.tickMinor)
     }
 }
 
-/** "Baner, Pune" style place name from the system geocoder, when the head unit has one. */
 @Composable
 private fun PlaceName() {
     val context = LocalContext.current
@@ -458,30 +491,21 @@ private fun DestinationChip(label: String, icon: ImageVector, modifier: Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(GlassFill)
             .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         Icon(icon, contentDescription = null, tint = Accent2, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White)
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 // ───────────────────────────── shared ─────────────────────────────
 
 @Composable
-private fun BoardLabel(text: String, modifier: Modifier = Modifier) {
+fun BoardLabel(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = Muted, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
-}
-
-@Composable
-private fun AccessPrompt(why: String, context: Context) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        BoardLabel("NOW PLAYING")
-        Text(why, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
-        BigButton("Allow notification access", Icons.Filled.MusicNote) { openNotificationAccess(context) }
-    }
 }
 
 fun openNotificationAccess(context: Context) {
@@ -505,7 +529,7 @@ private fun compassPoint(deg: Float): String {
     return points[(((deg % 360f + 360f) % 360f + 22.5f) / 45f).toInt() % 8]
 }
 
-private fun mapsIntent(context: Context, uri: Uri): Intent {
+fun mapsIntent(context: Context, uri: Uri): Intent {
     val i = Intent(Intent.ACTION_VIEW, uri)
     if (context.packageManager.getLaunchIntentForPackage("com.google.android.apps.maps") != null) {
         i.setPackage("com.google.android.apps.maps")
@@ -513,7 +537,7 @@ private fun mapsIntent(context: Context, uri: Uri): Intent {
     return i
 }
 
-private fun startSafely(context: Context, intent: Intent) {
+fun startSafely(context: Context, intent: Intent) {
     try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (e: Exception) {
@@ -521,18 +545,18 @@ private fun startSafely(context: Context, intent: Intent) {
     }
 }
 
-private fun navigateTo(context: Context, address: String, label: String) {
+fun navigateTo(context: Context, address: String, label: String) {
     if (address.isBlank()) {
-        Toast.makeText(context, "Set your $label address in Settings → Navigation", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "Set your $label address in Settings → Music & navigation", Toast.LENGTH_LONG).show()
         return
     }
     startSafely(context, mapsIntent(context, Uri.parse("google.navigation:q=" + Uri.encode(address))))
 }
 
-private fun searchNearby(context: Context, what: String) =
+fun searchNearby(context: Context, what: String) =
     startSafely(context, mapsIntent(context, Uri.parse("geo:0,0?q=" + Uri.encode(what))))
 
-private fun openMaps(context: Context) {
+fun openMapsApp(context: Context) {
     val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")
     startSafely(context, launch ?: Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")))
 }

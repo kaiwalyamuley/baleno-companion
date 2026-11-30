@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -98,6 +99,26 @@ fun SettingsScreen() {
         ) {
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Appearance")
+                Text("Theme", color = Muted, style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("auto" to "Auto (sunrise/sunset)", "day" to "Day", "night" to "Night").forEach { (mode, label) ->
+                        val selected = s.themeMode == mode
+                        Box(
+                            Modifier
+                                .weight(if (mode == "auto") 1.8f else 1f)
+                                .pressable { repo.prefs.update { it.copy(themeMode = mode) } }
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .then(
+                                    if (selected) Modifier.background(com.baleno.companion.ui.theme.AccentBrush)
+                                    else Modifier.background(com.baleno.companion.ui.theme.LocalPalette.current.chip)
+                                )
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else com.baleno.companion.ui.theme.LocalPalette.current.text)
+                        }
+                    }
+                }
                 CarIllustration(Color(s.carColor), Modifier.fillMaxWidth().height(110.dp), headlights = { 1f })
                 Text(BalenoColors.firstOrNull { it.second == s.carColor }?.first ?: "Custom", color = Muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -109,7 +130,7 @@ fun SettingsScreen() {
                                 .pressable { repo.prefs.update { it.copy(carColor = argb) } }
                                 .clip(CircleShape)
                                 .background(Color(argb))
-                                .border(if (selected) 3.dp else 1.dp, if (selected) Accent else Color(0x55FFFFFF), CircleShape)
+                                .border(if (selected) 3.dp else 1.dp, if (selected) Accent else com.baleno.companion.ui.theme.LocalPalette.current.tickMinor, CircleShape)
                         )
                     }
                 }
@@ -167,6 +188,13 @@ fun SettingsScreen() {
 
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Music & navigation")
+                Row(Modifier.fillMaxWidth()) {
+                    Text("Google Maps screen", modifier = Modifier.weight(1f))
+                    Text(
+                        if (BuildConfig.HAS_MAPS_KEY) "Ready" else "Needs API key (see Map tab)",
+                        color = if (BuildConfig.HAS_MAPS_KEY) Good else Warn,
+                    )
+                }
                 if (BuildConfig.MEDIA_ACCESS) {
                     val access by NowPlaying.hasAccess.collectAsState()
                     Row(Modifier.fillMaxWidth()) {

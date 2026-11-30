@@ -2,7 +2,6 @@ package com.baleno.companion.ui
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -67,13 +66,14 @@ import com.baleno.companion.ui.theme.AccentBrush
 import com.baleno.companion.ui.theme.Bad
 import com.baleno.companion.ui.theme.Good
 import com.baleno.companion.ui.theme.Muted
+import com.baleno.companion.ui.theme.Rajdhani
 import com.baleno.companion.ui.theme.Warn
 import com.baleno.companion.util.CarPhoto
 import com.baleno.companion.util.Fmt
 import java.util.Calendar
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(onOpenMap: () -> Unit) {
     val context = LocalContext.current
     val repo = BalenoApp.repo
     val live by Live.status.collectAsState()
@@ -92,14 +92,13 @@ fun HomeScreen() {
     val odo = Repository.odometerKm(settings)
     val gpsUi = gpsStatus(gps, live, hasPermission)
 
-    // Connect to media sessions whenever Home is shown (picks up newly granted access).
     LaunchedEffect(Unit) { NowPlaying.start(context) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { NowPlaying.start(context) }
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        // ── Speed + trip ──
-        Panel(Modifier.weight(0.95f).fillMaxHeight().entrance(0), padding = 14.dp) {
-            Text("SPEED", style = MaterialTheme.typography.labelMedium, color = Muted, letterSpacing = 3.sp)
+        // ── Speed ──
+        Panel(Modifier.weight(0.9f).fillMaxHeight().entrance(0), padding = 14.dp) {
+            BoardLabel("SPEED")
             Speedometer(
                 speedKmh = live.speedKmh,
                 hasFix = live.gpsFix,
@@ -112,8 +111,9 @@ fun HomeScreen() {
             GpsChip(gpsUi, Modifier.fillMaxWidth()) { showGpsHelp = true }
         }
 
-        // ── Car + now playing ──
-        Column(Modifier.weight(1.35f).fillMaxHeight().entrance(1), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // ── Clock, car, music ──
+        Column(Modifier.weight(1.35f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ClockBoard(now, online, Modifier.fillMaxWidth().entrance(1))
             CarHero(
                 speedKmh = if (live.gpsFix) live.speedKmh else 0.0,
                 greeting = greeting(now, settings.driverName),
@@ -121,16 +121,15 @@ fun HomeScreen() {
                 photo = photo,
                 bodyColor = Color(settings.carColor),
                 night = isNight(now),
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                topEnd = { ClockBlock(now, online) },
+                modifier = Modifier.fillMaxWidth().height(112.dp).entrance(2),
             )
-            NowPlayingBoard(Modifier.fillMaxWidth().height(172.dp))
+            NowPlayingBoard(Modifier.fillMaxWidth().weight(1f).entrance(3))
         }
 
-        // ── Navigation + service ──
-        Column(Modifier.weight(1.05f).fillMaxHeight().entrance(2), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            NavigationBoard(Modifier.fillMaxWidth().weight(1f))
-            ServiceMini(items, odo, now, Modifier.fillMaxWidth())
+        // ── Navigation, service ──
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NavigationBoard(onOpenMap, Modifier.fillMaxWidth().weight(1f).entrance(4))
+            ServiceMini(items, odo, now, Modifier.fillMaxWidth().entrance(5))
         }
     }
 
@@ -138,19 +137,23 @@ fun HomeScreen() {
 }
 
 @Composable
-private fun ClockBlock(now: Long, online: Boolean) {
-    val parts = Fmt.clock(now).split(":")
-    val colon by animateFloatAsState(if ((now / 1000) % 2 == 0L) 1f else 0.25f, tween(400), label = "colon")
-    Column(horizontalAlignment = Alignment.End) {
+private fun ClockBoard(now: Long, online: Boolean, modifier: Modifier) {
+    val cal = remember(now / 60_000) { Calendar.getInstance().apply { timeInMillis = now } }
+    val day = remember(now / 60_000) { java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(cal.time) }
+    Panel(modifier, padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(parts.getOrElse(0) { "" }, fontSize = 40.sp, fontWeight = FontWeight.Thin, color = Color.White)
-            Text(":", fontSize = 40.sp, fontWeight = FontWeight.Thin, color = Color.White, modifier = Modifier.alpha(colon))
-            Text(parts.getOrElse(1) { "" }, fontSize = 40.sp, fontWeight = FontWeight.Thin, color = Color.White)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Fmt.date(now).uppercase(), style = MaterialTheme.typography.labelMedium, color = Muted, letterSpacing = 1.sp)
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.size(8.dp).clip(CircleShape).background(if (online) Good else Bad))
+            FlipClock(now, digitWidth = 44.dp, digitHeight = 62.dp, fontSize = 36.sp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(day.uppercase(), fontFamily = Rajdhani, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 2.sp, maxLines = 1)
+                Text(Fmt.dateOnly(now), style = MaterialTheme.typography.labelLarge, color = Muted, maxLines = 1)
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (online) Good else Bad))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (online) "ONLINE" else "OFFLINE", style = MaterialTheme.typography.labelMedium, color = if (online) Good else Bad, letterSpacing = 1.sp)
+                }
+            }
         }
     }
 }
@@ -169,7 +172,7 @@ private fun GpsChip(state: GpsUi, modifier: Modifier, onClick: () -> Unit) {
         modifier
             .pressable(onClick)
             .clip(RoundedCornerShape(14.dp))
-            .background(color.copy(alpha = 0.13f))
+            .background(color.copy(alpha = 0.14f))
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -220,7 +223,7 @@ private fun ServiceMini(items: List<MaintenanceItem>, odo: Double, now: Long, mo
         .sortedWith(compareBy({ it.second.level.rank }, { it.second.kmLeft ?: Double.MAX_VALUE }))
         .firstOrNull()
     Panel(modifier, padding = 14.dp) {
-        Text("NEXT SERVICE", style = MaterialTheme.typography.labelMedium, color = Muted, letterSpacing = 2.sp)
+        BoardLabel("NEXT SERVICE")
         if (next == null) {
             Text("No reminders yet.", color = Muted)
             return@Panel
@@ -232,7 +235,7 @@ private fun ServiceMini(items: List<MaintenanceItem>, odo: Double, now: Long, mo
             DueLevel.OK -> Good
             DueLevel.UNKNOWN -> Muted
         }
-        Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
         Text(due.text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
         GradientProgress(

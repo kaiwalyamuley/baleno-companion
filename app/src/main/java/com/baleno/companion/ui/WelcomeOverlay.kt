@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baleno.companion.ui.theme.Accent
 import com.baleno.companion.ui.theme.Accent2
-import com.baleno.companion.ui.theme.Muted
 
 private fun seg(p: Float, a: Float, b: Float) = ((p - a) / (b - a)).coerceIn(0f, 1f)
 private fun ease(x: Float) = FastOutSlowInEasing.transform(x)
@@ -118,7 +117,7 @@ fun WelcomeOverlay(bodyColor: Color, greeting: String, onFinished: () -> Unit) {
                 greeting.uppercase(),
                 style = MaterialTheme.typography.labelLarge,
                 letterSpacing = 4.sp,
-                color = Muted.copy(alpha = greet),
+                color = WelcomeGrey.copy(alpha = greet),
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
@@ -126,8 +125,10 @@ fun WelcomeOverlay(bodyColor: Color, greeting: String, onFinished: () -> Unit) {
         Text(
             "Tap to skip",
             style = MaterialTheme.typography.labelMedium,
-            color = Muted.copy(alpha = 0.6f),
+            color = WelcomeGrey.copy(alpha = 0.6f),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
         )
     }
 }
+
+private val WelcomeGrey = Color(0xFF8B95A5)

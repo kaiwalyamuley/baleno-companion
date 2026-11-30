@@ -16,6 +16,7 @@ class BalenoApp : Application() {
         repository = Repository(AppDatabase.build(this), Prefs(this))
         Notifications.createChannels(this)
         repository.seedIfNeeded()
+        com.baleno.companion.media.BroadcastMeta.register(this)
     }
 
     companion object {

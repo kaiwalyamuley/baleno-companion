@@ -49,7 +49,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.baleno.companion.ui.theme.LocalPalette
 import com.baleno.companion.ui.theme.Muted
+import com.baleno.companion.ui.theme.Orbitron
 import com.baleno.companion.util.Fmt
 import kotlinx.coroutines.delay
 import kotlin.math.min
@@ -218,7 +220,7 @@ private fun DrawScope.drawWheel(c: Offset, angle: Float) {
     drawCircle(Color(0xFFCFD5DC), 2.2f, c)
 }
 
-/** Home-screen hero: your car on a road that scrolls with your real speed, or your own photo. */
+/** Compact "Good evening" strip: greeting + name on the left, your car on a moving road on the right. */
 @Composable
 fun CarHero(
     speedKmh: Double,
@@ -228,7 +230,6 @@ fun CarHero(
     bodyColor: Color,
     night: Boolean,
     modifier: Modifier = Modifier,
-    topEnd: @Composable () -> Unit = {},
 ) {
     val speed by rememberUpdatedState(speedKmh.toFloat())
     var wheel by remember { mutableFloatStateOf(0f) }
@@ -252,71 +253,71 @@ fun CarHero(
         }
     }
     val idle = rememberInfiniteTransition(label = "idle")
-    val bob by idle.animateFloat(-2f, 2f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Reverse), label = "bob")
+    val bob by idle.animateFloat(-1.5f, 1.5f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Reverse), label = "bob")
     val lights by animateFloatAsState(if (night) 1f else 0.25f, tween(1500), label = "lights")
+    val palette = LocalPalette.current
 
     Panel(modifier, padding = 0.dp) {
         Box(Modifier.fillMaxSize()) {
-            if (photo != null) {
-                Image(photo, contentDescription = "Your car", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(0f to Color(0xB3000000), 0.45f to Color.Transparent, 1f to Color(0x99000000))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(0.62f).align(Alignment.CenterEnd)) {
+                if (photo != null) {
+                    Image(photo, contentDescription = "Your car", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.horizontalGradient(listOf(palette.glassBottom.copy(alpha = 1f), Color.Transparent), endX = 220f)
+                        )
                     )
-                )
-            } else {
-                Canvas(Modifier.fillMaxSize()) { drawRoad(road, speed) }
-                CarIllustration(
-                    bodyColor,
-                    Modifier
-                        .fillMaxWidth(0.94f)
-                        .fillMaxHeight(0.6f)
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 6.dp)
-                        .graphicsLayer { translationY = bob.dp.toPx() },
-                    wheelAngle = { wheel },
-                    headlights = { lights },
-                )
+                } else {
+                    Canvas(Modifier.fillMaxSize()) { drawRoad(road, speed, palette.dark) }
+                    CarIllustration(
+                        bodyColor,
+                        Modifier
+                            .fillMaxWidth(0.96f)
+                            .fillMaxHeight(0.8f)
+                            .align(Alignment.BottomCenter)
+                            .graphicsLayer { translationY = bob.dp.toPx() },
+                        wheelAngle = { wheel },
+                        headlights = { lights },
+                    )
+                }
             }
-            Column(Modifier.align(Alignment.TopStart).padding(18.dp)) {
+            Column(Modifier.align(Alignment.CenterStart).padding(start = 18.dp)) {
                 Text(greeting.uppercase(), style = MaterialTheme.typography.labelMedium, color = Muted, letterSpacing = 2.sp)
-                Text("BALENO", fontSize = 30.sp, fontWeight = FontWeight.Light, letterSpacing = 8.sp, color = Color.White)
+                Text("BALENO", fontFamily = Orbitron, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 6.sp, color = palette.text)
                 Text(Fmt.kmValue(odoKm), style = MaterialTheme.typography.labelLarge, color = Muted)
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) { topEnd() }
         }
     }
 }
 
-private fun DrawScope.drawRoad(offset: Float, speed: Float) {
+private fun DrawScope.drawRoad(offset: Float, speed: Float, dark: Boolean) {
+    val ink = if (dark) Color.White else Color(0xFF0F1620)
     val y = size.height * 0.9f
     drawRect(
-        Brush.verticalGradient(listOf(Color.Transparent, Color(0x1AFFFFFF)), startY = y - 40f, endY = size.height),
-        topLeft = Offset(0f, y - 40f),
-        size = Size(size.width, size.height - y + 40f),
+        Brush.verticalGradient(listOf(Color.Transparent, ink.copy(alpha = 0.08f)), startY = y - 30f, endY = size.height),
+        topLeft = Offset(0f, y - 30f),
+        size = Size(size.width, size.height - y + 30f),
     )
     drawLine(
-        Brush.horizontalGradient(listOf(Color.Transparent, Color(0x66FFFFFF), Color.Transparent)),
-        Offset(0f, y - 6f), Offset(size.width, y - 6f), strokeWidth = 1.5f,
+        Brush.horizontalGradient(listOf(Color.Transparent, ink.copy(alpha = 0.35f), Color.Transparent)),
+        Offset(0f, y - 4f), Offset(size.width, y - 4f), strokeWidth = 1.5f,
     )
-    // Lane dashes move left as the car "drives" right.
-    val period = size.width / 5f
+    val period = size.width / 4f
     val dashW = period * 0.45f
     val shift = offset * period * 5f % period
-    for (i in -1..6) {
+    for (i in -1..5) {
         val x0 = i * period - shift
-        drawLine(Color(0x55FFFFFF), Offset(x0, y + 6f), Offset(x0 + dashW, y + 6f), strokeWidth = 3f, cap = StrokeCap.Round)
+        drawLine(ink.copy(alpha = 0.3f), Offset(x0, y + 5f), Offset(x0 + dashW, y + 5f), strokeWidth = 3f, cap = StrokeCap.Round)
     }
-    // Speed streaks above ~15 km/h
     if (speed > 15f) {
         val a = ((speed - 15f) / 60f).coerceIn(0f, 0.45f)
-        val len = size.width * 0.22f
-        for (k in 0 until 6) {
+        val len = size.width * 0.25f
+        for (k in 0 until 5) {
             val f = ((k * 0.37f - offset * 6f) % 1f + 1f) % 1f
             val sx = f * (size.width + len) - len
-            val sy = size.height * (0.42f + k * 0.07f)
+            val sy = size.height * (0.3f + k * 0.1f)
             drawLine(
-                Brush.horizontalGradient(listOf(Color.White.copy(alpha = a), Color.Transparent), startX = sx, endX = sx + len),
+                Brush.horizontalGradient(listOf(ink.copy(alpha = a), Color.Transparent), startX = sx, endX = sx + len),
                 Offset(sx, sy), Offset(sx + len, sy), strokeWidth = 1.5f,
             )
         }

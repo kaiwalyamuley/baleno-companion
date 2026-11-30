@@ -35,7 +35,10 @@ import com.baleno.companion.ui.theme.Accent
 import com.baleno.companion.ui.theme.Accent2
 import com.baleno.companion.ui.theme.Bad
 import com.baleno.companion.ui.theme.Cyan
+import com.baleno.companion.ui.theme.LocalPalette
 import com.baleno.companion.ui.theme.Muted
+import com.baleno.companion.ui.theme.Orbitron
+import com.baleno.companion.ui.theme.Rajdhani
 import com.baleno.companion.ui.theme.TextHi
 import com.baleno.companion.ui.theme.Warn
 import kotlin.math.cos
@@ -59,6 +62,7 @@ fun Speedometer(speedKmh: Double, hasFix: Boolean, limitKmh: Int, overspeed: Boo
     val pulse = rememberInfiniteTransition(label = "pulse")
     val glow by pulse.animateFloat(0.4f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "glow")
     val numberColor by animateColorAsState(if (overspeed) Bad else TextHi, tween(300), label = "numColor")
+    val palette = LocalPalette.current
 
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().padding(6.dp)) {
@@ -70,7 +74,7 @@ fun Speedometer(speedKmh: Double, hasFix: Boolean, limitKmh: Int, overspeed: Boo
             val r = arcSize.width / 2f
 
             // Track
-            drawArc(Color(0x1AFFFFFF), START_DEG, SWEEP_DEG, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            drawArc(palette.track, START_DEG, SWEEP_DEG, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
 
             // Tick marks every 10 km/h, labelled ones every 30
             for (i in 0..18) {
@@ -80,7 +84,7 @@ fun Speedometer(speedKmh: Double, hasFix: Boolean, limitKmh: Int, overspeed: Boo
                 val r2 = r1 - if (major) stroke * 0.9f else stroke * 0.45f
                 val dir = Offset(cos(ang).toFloat(), sin(ang).toFloat())
                 drawLine(
-                    if (major) Color(0x99FFFFFF) else Color(0x40FFFFFF),
+                    if (major) palette.tick else palette.tickMinor,
                     c + dir * r1, c + dir * r2,
                     strokeWidth = if (major) 3f else 2f, cap = StrokeCap.Round,
                 )
@@ -102,18 +106,19 @@ fun Speedometer(speedKmh: Double, hasFix: Boolean, limitKmh: Int, overspeed: Boo
                 drawArc(brush, START_DEG, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                 val endAng = Math.toRadians((START_DEG + sweep).toDouble())
                 val tip = c + Offset(cos(endAng).toFloat(), sin(endAng).toFloat()) * r
-                drawCircle(Color.White.copy(alpha = 0.25f), stroke * 0.95f, tip)
-                drawCircle(Color.White, stroke * 0.42f, tip)
+                drawCircle(Accent.copy(alpha = 0.3f), stroke * 0.95f, tip)
+                drawCircle(if (palette.dark) Color.White else Accent, stroke * 0.42f, tip)
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 if (hasFix) speed.roundToInt().toString() else "--",
-                fontSize = 78.sp,
-                fontWeight = FontWeight.Light,
+                fontSize = 62.sp,
+                fontFamily = Orbitron,
+                fontWeight = FontWeight.Medium,
                 color = numberColor,
             )
-            Text("KM/H", fontSize = 14.sp, letterSpacing = 4.sp, color = Muted)
+            Text("KM/H", fontSize = 15.sp, fontFamily = Rajdhani, fontWeight = FontWeight.Bold, letterSpacing = 5.sp, color = Muted)
         }
     }
 }

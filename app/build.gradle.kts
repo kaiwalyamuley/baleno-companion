@@ -12,7 +12,14 @@ android {
     // On GitHub Actions the run number makes every build an installable update.
     val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
+    // Google Maps key: from the MAPS_API_KEY GitHub secret (CI) or a local gradle property.
+    // Without it the app still builds; the Map screen then shows setup steps instead.
+    val mapsKey = System.getenv("MAPS_API_KEY")?.trim().orEmpty()
+        .ifEmpty { (project.findProperty("MAPS_API_KEY") as String?).orEmpty() }
+
     defaultConfig {
+        manifestPlaceholders["MAPS_API_KEY"] = mapsKey
+        buildConfigField("boolean", "HAS_MAPS_KEY", if (mapsKey.isBlank()) "false" else "true")
         applicationId = "com.baleno.companion"
         minSdk = 24          // Android 7.0 — covers almost every aftermarket head unit
         targetSdk = 34
@@ -89,6 +96,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("com.google.maps.android:maps-compose:6.2.1")
 
     val room = "2.6.1"
     implementation("androidx.room:room-runtime:$room")

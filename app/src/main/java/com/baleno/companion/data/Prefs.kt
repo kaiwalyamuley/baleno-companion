@@ -25,6 +25,8 @@ data class Settings(
     val workAddress: String = "",
     val welcomeSound: Boolean = true,
     val welcomeVoice: Boolean = true,
+    /** "auto" (sunrise/sunset), "day" or "night". */
+    val themeMode: String = "auto",
 )
 
 class Prefs(context: Context) {
@@ -59,6 +61,7 @@ class Prefs(context: Context) {
             workAddress = sp.getString("workAddress", d.workAddress) ?: "",
             welcomeSound = sp.getBoolean("welcomeSound", d.welcomeSound),
             welcomeVoice = sp.getBoolean("welcomeVoice", d.welcomeVoice),
+            themeMode = sp.getString("themeMode", d.themeMode) ?: d.themeMode,
         )
     }
 
@@ -81,6 +84,7 @@ class Prefs(context: Context) {
             .putString("workAddress", s.workAddress)
             .putBoolean("welcomeSound", s.welcomeSound)
             .putBoolean("welcomeVoice", s.welcomeVoice)
+            .putString("themeMode", s.themeMode)
             .apply()
     }
 

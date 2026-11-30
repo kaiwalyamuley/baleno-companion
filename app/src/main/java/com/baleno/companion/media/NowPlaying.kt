@@ -43,8 +43,14 @@ data class Track(
 object NowPlaying {
     private const val TAG = "NowPlaying"
 
+    /** From media sessions (Full edition with notification access). Has album art. */
     val track = MutableStateFlow<Track?>(null)
+    /** From public player broadcasts (works in both editions, no art). */
+    val broadcastTrack = MutableStateFlow<Track?>(null)
     val hasAccess = MutableStateFlow(false)
+
+    /** True when we can control the player directly (otherwise use media keys). */
+    val hasController: Boolean get() = controller != null
 
     private val handler = Handler(Looper.getMainLooper())
     private var appContext: Context? = null

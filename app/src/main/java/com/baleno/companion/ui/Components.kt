@@ -63,14 +63,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.baleno.companion.ui.theme.AccentBrush
 import com.baleno.companion.ui.theme.Cyan
-import com.baleno.companion.ui.theme.Ink
+import com.baleno.companion.ui.theme.LocalPalette
 import com.baleno.companion.ui.theme.Muted
+import com.baleno.companion.util.DayNight
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
 private val PanelShape = RoundedCornerShape(24.dp)
-val GlassFill = Brush.verticalGradient(listOf(Color(0x1CFFFFFF), Color(0x08FFFFFF)))
-val GlassBorder = Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x0DFFFFFF)))
+val GlassFill: Brush
+    @Composable get() {
+        val p = LocalPalette.current
+        return Brush.verticalGradient(listOf(p.glassTop, p.glassBottom))
+    }
+val GlassBorder: Brush
+    @Composable get() {
+        val p = LocalPalette.current
+        return Brush.verticalGradient(listOf(p.borderTop, p.borderBottom))
+    }
 
 /** Frosted-glass card used across the app. */
 @Composable
@@ -152,7 +161,7 @@ fun BigButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, on
 @Composable
 fun GradientProgress(fraction: Float, brush: Brush, modifier: Modifier = Modifier) {
     val f by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(900, easing = FastOutSlowInEasing), label = "progress")
-    Box(modifier.height(6.dp).clip(CircleShape).background(Color(0x1FFFFFFF))) {
+    Box(modifier.height(6.dp).clip(CircleShape).background(LocalPalette.current.track)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(f).clip(CircleShape).background(brush))
     }
 }
@@ -162,14 +171,15 @@ fun GradientProgress(fraction: Float, brush: Brush, modifier: Modifier = Modifie
 fun AmbientBackground(accent: Color, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "ambient")
     val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(18_000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
+    val palette = LocalPalette.current
     Canvas(modifier.fillMaxSize()) {
-        drawRect(Ink)
+        drawRect(palette.bg)
         val r1 = size.minDimension * 1.1f
         val c1 = Offset(size.width * (0.12f + 0.22f * p), size.height * (0.15f + 0.3f * p))
-        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.16f), Color.Transparent), center = c1, radius = r1), r1, c1)
+        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.16f * palette.glow), Color.Transparent), center = c1, radius = r1), r1, c1)
         val r2 = size.minDimension * 0.9f
         val c2 = Offset(size.width * (0.9f - 0.18f * p), size.height * (0.95f - 0.25f * p))
-        drawCircle(Brush.radialGradient(listOf(Cyan.copy(alpha = 0.09f), Color.Transparent), center = c2, radius = r2), r2, c2)
+        drawCircle(Brush.radialGradient(listOf(Cyan.copy(alpha = 0.10f * palette.glow), Color.Transparent), center = c2, radius = r2), r2, c2)
     }
 }
 
@@ -205,10 +215,7 @@ fun greeting(now: Long, name: String): String {
     return if (name.isBlank()) part else "$part, ${name.trim()}"
 }
 
-fun isNight(now: Long): Boolean {
-    val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
-    return hour >= 18 || hour < 6
-}
+fun isNight(now: Long): Boolean = !DayNight.isDay(now)
 
 /** Current time, refreshed every [periodMs]. */
 @Composable
