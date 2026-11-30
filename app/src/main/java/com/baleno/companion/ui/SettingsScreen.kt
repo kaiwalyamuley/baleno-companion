@@ -189,10 +189,10 @@ fun SettingsScreen() {
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Music & navigation")
                 Row(Modifier.fillMaxWidth()) {
-                    Text("Google Maps screen", modifier = Modifier.weight(1f))
+                    Text("Map tab", modifier = Modifier.weight(1f))
                     Text(
-                        if (BuildConfig.HAS_MAPS_KEY) "Ready" else "Needs API key (see Map tab)",
-                        color = if (BuildConfig.HAS_MAPS_KEY) Good else Warn,
+                        if (BuildConfig.HAS_MAPS_KEY) "Google Maps" else "OpenStreetMap",
+                        color = Good,
                     )
                 }
                 if (BuildConfig.MEDIA_ACCESS) {

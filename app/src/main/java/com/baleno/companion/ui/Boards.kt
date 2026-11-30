@@ -299,12 +299,16 @@ fun NavigationBoard(onOpenMap: () -> Unit, modifier: Modifier = Modifier) {
     val nav by NavWatcher.instruction.collectAsState()
     val live by Live.status.collectAsState()
     val settings by BalenoApp.repo.settings.collectAsState()
+    val online by rememberOnline()
+    // Live map behind the board: Google (with key) or OpenStreetMap; compass when offline.
+    val showMap = BuildConfig.HAS_MAPS_KEY || online
 
     Panel(modifier, padding = 0.dp) {
         Box(Modifier.fillMaxSize()) {
-            // Background: live Google map (with key) or compass
             if (BuildConfig.HAS_MAPS_KEY) {
                 LiveMiniMap(Modifier.fillMaxSize())
+            } else if (online) {
+                OsmMiniMap(Modifier.fillMaxSize())
             }
             Column(Modifier.fillMaxSize().padding(14.dp)) {
                 val n = nav
@@ -318,7 +322,7 @@ fun NavigationBoard(onOpenMap: () -> Unit, modifier: Modifier = Modifier) {
                         BoardLabel("NAVIGATION", Modifier.weight(1f))
                         MapButton(onOpenMap)
                     }
-                    if (!BuildConfig.HAS_MAPS_KEY) {
+                    if (!showMap) {
                         Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             Compass(live.bearing, Modifier.fillMaxHeight(0.9f).aspectRatio(1f))
                             Spacer(Modifier.width(12.dp))

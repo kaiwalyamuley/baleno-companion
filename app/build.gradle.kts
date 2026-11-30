@@ -97,6 +97,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("com.google.maps.android:maps-compose:6.2.1")
+    // OpenStreetMap map view: used when no Google Maps key is configured.
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     // Play Services Maps pulls an old androidx.fragment; the Activity Result API needs >= 1.3.
     implementation("androidx.fragment:fragment-ktx:1.8.5")
 

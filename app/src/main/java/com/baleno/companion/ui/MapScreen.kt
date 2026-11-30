@@ -169,7 +169,8 @@ fun LiveMiniMap(modifier: Modifier = Modifier) {
 @Composable
 fun MapScreen() {
     if (!BuildConfig.HAS_MAPS_KEY) {
-        MapSetup()
+        // No Google key (e.g. billing couldn't be set up): use OpenStreetMap instead.
+        OsmMapScreen()
         return
     }
     val context = LocalContext.current
@@ -283,7 +284,7 @@ fun MapScreen() {
 }
 
 @Composable
-private fun MapFab(icon: ImageVector, active: Boolean = false, onClick: () -> Unit) {
+fun MapFab(icon: ImageVector, active: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
         Modifier
@@ -299,7 +300,7 @@ private fun MapFab(icon: ImageVector, active: Boolean = false, onClick: () -> Un
 }
 
 @Composable
-private fun QuickChip(label: String, icon: ImageVector, onClick: () -> Unit) {
+fun QuickChip(label: String, icon: ImageVector, onClick: () -> Unit) {
     Row(
         Modifier
             .pressable(onClick)
@@ -325,9 +326,9 @@ private suspend fun geocode(context: Context, query: String): Pair<LatLng, Strin
     }.getOrNull()
 }
 
-/** Shown until a Google Maps API key is added to the build. */
+/** Google Maps setup steps (kept for when billing works; reachable from Settings). */
 @Composable
-private fun MapSetup() {
+fun MapSetup() {
     val context = LocalContext.current
     val sha1 = remember { signingSha1(context) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
