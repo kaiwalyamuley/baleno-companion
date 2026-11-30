@@ -50,6 +50,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Navigation
+import com.baleno.companion.ui.theme.OnAccent
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -425,8 +427,25 @@ fun NavigationBoard(onOpenMap: () -> Unit, modifier: Modifier = Modifier) {
                     DestinationChip("Petrol", Icons.Filled.LocalGasStation, Modifier.weight(1f)) { searchNearby(context, "petrol pump") }
                     DestinationChip("Search", Icons.Filled.Search, Modifier.weight(1f)) { onOpenMap() }
                 }
+                Spacer(Modifier.height(8.dp))
+                GoogleMapsButton(Modifier.fillMaxWidth()) { openMapsApp(context) }
             }
         }
+    }
+}
+
+/** One tap to the Google Maps app (falls back to any maps app if it isn't installed). */
+@Composable
+private fun GoogleMapsButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.pressable(onClick).clip(RoundedCornerShape(14.dp)).background(AccentBrush)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.Filled.Navigation, contentDescription = null, tint = OnAccent, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Open Google Maps", style = MaterialTheme.typography.labelLarge, color = OnAccent)
     }
 }
 
