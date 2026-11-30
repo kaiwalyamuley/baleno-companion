@@ -41,6 +41,22 @@ interface TrackPointDao {
 
     @Query("DELETE FROM track_points WHERE time < :before")
     suspend fun deleteOlderThan(before: Long)
+
+    /** Last recorded point of every trip since [since] (= where each trip ended). */
+    @Query("SELECT * FROM track_points WHERE id IN (SELECT MAX(id) FROM track_points WHERE time >= :since GROUP BY tripId)")
+    suspend fun tripEnds(since: Long): List<TrackPoint>
+}
+
+@Dao
+interface ServiceLogDao {
+    @Query("SELECT * FROM service_log ORDER BY time DESC")
+    fun observeAll(): Flow<List<ServiceRecord>>
+
+    @Insert
+    suspend fun insert(record: ServiceRecord)
+
+    @Delete
+    suspend fun delete(record: ServiceRecord)
 }
 
 @Dao

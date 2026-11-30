@@ -1,5 +1,6 @@
 package com.baleno.companion.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -18,6 +19,25 @@ data class Trip(
     val harshBrakes: Int = 0,
     val harshAccels: Int = 0,
     val overspeedEvents: Int = 0,
+    /** Eco trainer: wasteful moments (aggressive acceleration, late braking, long idling, high speed). */
+    @ColumnInfo(defaultValue = "0") val ecoEvents: Int = 0,
+)
+
+/** 0–100 eco score: penalises wasteful moments per 10 km and idling. */
+val Trip.ecoScore: Int
+    get() {
+        val per10Km = maxOf(distanceKm, 1.0) / 10.0
+        val idleRatio = idleTimeMs.toDouble() / maxOf(movingTimeMs + idleTimeMs, 1L)
+        return (100 - ecoEvents * 5 / per10Km - idleRatio * 30).toInt().coerceIn(0, 100)
+    }
+
+/** One "Mark done" in the service planner. */
+@Entity(tableName = "service_log")
+data class ServiceRecord(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val itemName: String,
+    val time: Long,
+    val odometerKm: Double,
 )
 
 val Trip.distanceKm: Double get() = distanceM / 1000.0

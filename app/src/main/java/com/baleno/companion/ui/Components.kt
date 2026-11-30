@@ -197,8 +197,10 @@ fun GradientProgress(fraction: Float, brush: Brush, modifier: Modifier = Modifie
  * look pre-blurred, so frosted panels on top pick up their colour. Only the draw phase re-runs.
  */
 @Composable
-fun AmbientBackground(accent: Color, modifier: Modifier = Modifier) {
+fun AmbientBackground(accent: Color, modifier: Modifier = Modifier, pulse: Boolean = false) {
     val t = rememberInfiniteTransition(label = "ambient")
+    // Gentle "breathing" while music plays (ambient mode = music).
+    val beat by t.animateFloat(0.75f, 1.35f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "beat")
     val a by t.animateFloat(0f, 1f, infiniteRepeatable(tween(21_000, easing = LinearEasing), RepeatMode.Reverse), label = "orbA")
     val b by t.animateFloat(0f, 1f, infiniteRepeatable(tween(27_000, easing = LinearEasing), RepeatMode.Reverse), label = "orbB")
     val c by t.animateFloat(0f, 1f, infiniteRepeatable(tween(33_000, easing = LinearEasing), RepeatMode.Reverse), label = "orbC")
@@ -210,11 +212,20 @@ fun AmbientBackground(accent: Color, modifier: Modifier = Modifier) {
             val center = Offset(size.width * x, size.height * y)
             drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha * palette.glow), Color.Transparent), center = center, radius = r), r, center)
         }
-        orb(accent, 0.30f, 0.10f + 0.25f * a, 0.15f + 0.35f * b, m * 0.85f)
+        orb(accent, 0.30f * (if (pulse) beat else 1f), 0.10f + 0.25f * a, 0.15f + 0.35f * b, m * 0.85f)
         orb(Accent2, 0.20f, 0.55f + 0.20f * c, 0.05f + 0.25f * a, m * 0.65f)
         orb(Cyan, 0.18f, 0.88f - 0.22f * b, 0.85f - 0.30f * c, m * 0.80f)
         orb(Violet, 0.16f, 0.35f + 0.30f * c, 0.95f - 0.25f * a, m * 0.70f)
     }
+}
+
+/** True while any app is playing music (polled every 2 s). */
+@Composable
+fun rememberMusicActive(): Boolean {
+    val context = LocalContext.current
+    val am = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+    val tick by rememberNow(2_000)
+    return remember(tick) { am.isMusicActive }
 }
 
 @Composable

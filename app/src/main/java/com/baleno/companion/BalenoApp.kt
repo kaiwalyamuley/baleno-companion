@@ -26,8 +26,17 @@ class BalenoApp : Application() {
         // Keep the colour theme and font style in step with Settings (applied before the first frame).
         MainScope().launch(Dispatchers.Main.immediate) {
             repository.settings.collect { s ->
-                Look.theme = themeById(s.colorTheme)
+                // Drive modes recolour the cabin: Sport = red, Eco = green, Comfort = your theme.
+                Look.theme = themeById(
+                    when (s.driveMode) {
+                        "sport" -> "adreno"
+                        "eco" -> "emerald"
+                        else -> s.colorTheme
+                    }
+                )
                 Look.font = fontById(s.fontStyle)
+                Look.nightVision = s.nightVision
+                com.baleno.companion.util.SoundProfile.apply(s.soundProfile)
             }
         }
     }

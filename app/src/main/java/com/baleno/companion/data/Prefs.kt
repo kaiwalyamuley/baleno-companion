@@ -59,7 +59,37 @@ data class Settings(
     val parkLat: Double = Double.NaN,
     val parkLon: Double = Double.NaN,
     val parkTime: Long = 0L,
+    /** BMW-style drive mode: "comfort", "sport" or "eco". */
+    val driveMode: String = "comfort",
+    /** Background glow: "drive" (follows driving style), "music" (pulses with music) or "theme". */
+    val ambientMode: String = "drive",
+    /** High-contrast night palette after dark. */
+    val nightVision: Boolean = false,
+    /** Sound profile: "flat", "bass", "vocal", "concert", "night". */
+    val soundProfile: String = "flat",
+    val serviceCentrePhone: String = "",
+    val ecoTips: Boolean = true,
+    val arrivalAssist: Boolean = true,
+    val goodbyeCard: Boolean = true,
+    /** Screen while driving (driving mode): "cockpit" (virtual cockpit) or "buttons" (big buttons). */
+    val drivingView: String = "cockpit",
 )
+
+/** Drive mode decides the speed-volume level (unless you switched it off). */
+val Settings.effectiveSpeedVolume: String
+    get() = if (speedVolume == "off") "off" else when (driveMode) {
+        "sport" -> "high"
+        "eco" -> "low"
+        else -> speedVolume
+    }
+
+/** Harsh-event sensitivity: Eco flags gentler events, Sport tolerates more. */
+val Settings.harshFactor: Double
+    get() = when (driveMode) {
+        "eco" -> 0.8
+        "sport" -> 1.3
+        else -> 1.0
+    }
 
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -111,6 +141,15 @@ class Prefs(context: Context) {
             parkLat = sp.getDouble("parkLat", d.parkLat),
             parkLon = sp.getDouble("parkLon", d.parkLon),
             parkTime = sp.getLong("parkTime", d.parkTime),
+            driveMode = sp.getString("driveMode", d.driveMode) ?: d.driveMode,
+            ambientMode = sp.getString("ambientMode", d.ambientMode) ?: d.ambientMode,
+            nightVision = sp.getBoolean("nightVision", d.nightVision),
+            soundProfile = sp.getString("soundProfile", d.soundProfile) ?: d.soundProfile,
+            serviceCentrePhone = sp.getString("serviceCentrePhone", d.serviceCentrePhone) ?: "",
+            ecoTips = sp.getBoolean("ecoTips", d.ecoTips),
+            arrivalAssist = sp.getBoolean("arrivalAssist", d.arrivalAssist),
+            goodbyeCard = sp.getBoolean("goodbyeCard", d.goodbyeCard),
+            drivingView = sp.getString("drivingView", d.drivingView) ?: d.drivingView,
         )
     }
 
@@ -151,6 +190,15 @@ class Prefs(context: Context) {
             .putString("parkLat", s.parkLat.toString())
             .putString("parkLon", s.parkLon.toString())
             .putLong("parkTime", s.parkTime)
+            .putString("driveMode", s.driveMode)
+            .putString("ambientMode", s.ambientMode)
+            .putBoolean("nightVision", s.nightVision)
+            .putString("soundProfile", s.soundProfile)
+            .putString("serviceCentrePhone", s.serviceCentrePhone)
+            .putBoolean("ecoTips", s.ecoTips)
+            .putBoolean("arrivalAssist", s.arrivalAssist)
+            .putBoolean("goodbyeCard", s.goodbyeCard)
+            .putString("drivingView", s.drivingView)
             .apply()
     }
 

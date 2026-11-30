@@ -3,6 +3,8 @@ package com.baleno.companion.tracking
 import android.content.Context
 import android.location.Location
 import com.baleno.companion.data.Repository
+import com.baleno.companion.data.effectiveSpeedVolume
+import com.baleno.companion.data.harshFactor
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.roundToInt
 import com.baleno.companion.data.TrackPoint
@@ -34,6 +36,79 @@ class TripTracker(
     private var lastRoadCheckWall = 0L
     private var refNanos = 0L
     private var refSpeedMs = 0.0
+    private var smoothAccel = 0.0
+
+    // ── Eco trainer state ──
+    private var ecoText: String? = null
+    private var ecoUntil = 0L
+    private var lastEcoWall = 0L
+    private val lastTipByType = HashMap<String, Long>()
+    private var gentleAccelSince = 0L
+    private var fastSince = 0L
+    private var idleTipGiven = false
+
+    /** Shows [text] unless a tip was shown very recently or this type was shown in the last few minutes. */
+    private fun tip(type: String, text: String, wall: Long, cooldownMs: Long = 3 * 60_000L): Boolean {
+        if (!repo.prefs.current.ecoTips) return false
+        if (wall - lastEcoWall < 45_000 || wall - (lastTipByType[type] ?: 0L) < cooldownMs) return false
+        lastEcoWall = wall
+        lastTipByType[type] = wall
+        ecoText = text
+        ecoUntil = wall + ECO_TIP_SHOW_MS
+        return true
+    }
+
+    /**
+     * Eco trainer from GPS speed alone (JioMotive holds the OBD port, so no RPM): aggressive
+     * acceleration, late braking, gentle long acceleration in low gears (shift up), and high speed.
+     */
+    private fun ecoCoach(trip: Trip, accel: Double, kmh: Double, wall: Long): Trip {
+        var t = trip
+        val eco = repo.prefs.current.driveMode == "eco"
+        val hardGo = if (eco) 1.5 else 2.0
+        val hardStop = if (eco) -2.2 else -2.8
+        when {
+            accel >= hardGo && accel < HARSH_ACCEL_MS2 * 1.3 -> {
+                t = t.copy(ecoEvents = t.ecoEvents + 1)
+                tip("throttle", "Gentle on the throttle: smooth acceleration saves fuel", wall)
+            }
+            accel <= hardStop && accel > -HARSH_BRAKE_MS2 * 1.3 -> {
+                t = t.copy(ecoEvents = t.ecoEvents + 1)
+                tip("coast", "Look ahead and coast to the signal instead of braking late", wall)
+            }
+        }
+        // Long, gentle acceleration between 22 and 45 km/h ≈ revving in a low gear.
+        if (kmh in 22.0..45.0 && accel in 0.3..1.4) {
+            if (gentleAccelSince == 0L) gentleAccelSince = wall
+            else if (wall - gentleAccelSince > 6_000) {
+                tip("upshift", "Upshift earlier: keep the revs under 2,000", wall)
+                gentleAccelSince = 0L
+            }
+        } else {
+            gentleAccelSince = 0L
+        }
+        val fastLimit = if (eco) 85.0 else 95.0
+        if (kmh > fastLimit) {
+            if (fastSince == 0L) fastSince = wall
+            else if (wall - fastSince > 20_000 && tip("speed", "Above ${fastLimit.toInt() - 5} km/h fuel use climbs fast. Ease back a little", wall, 5 * 60_000L)) {
+                t = t.copy(ecoEvents = t.ecoEvents + 1)
+            }
+        } else {
+            fastSince = 0L
+        }
+        return t
+    }
+
+    private fun checkIdleTip(t: Trip, wall: Long) {
+        val since = stationarySince
+        if (since == null) { idleTipGiven = false; return }
+        if (!idleTipGiven && wall - since > 60_000) {
+            idleTipGiven = true
+            if (tip("idle", "Waiting a while? Switching off after a minute saves fuel", wall)) {
+                trip = t.copy(ecoEvents = t.ecoEvents + 1)
+            }
+        }
+    }
 
     private var trip: Trip? = null
     private var lastFix: Location? = null
@@ -108,13 +183,19 @@ class TripTracker(
                     accelWindowS = refAge; refSpeedUsed = refSpeedMs
                     refNanos = loc.elapsedRealtimeNanos; refSpeedMs = speedMs
                 }
+                if (accelWindowS > 0) {
+                    val a = (speedMs - refSpeedUsed) / accelWindowS
+                    smoothAccel = smoothAccel * 0.5 + a * 0.5
+                    t = ecoCoach(t, a, kmh, wall)
+                }
+                val factor = repo.prefs.current.harshFactor
                 if (accelWindowS > 0 && wall - lastHarshWall > HARSH_COOLDOWN_MS) {
                     val accel = (speedMs - refSpeedUsed) / accelWindowS
                     val harshOn = repo.prefs.current.harshAlerts
-                    if (accel <= -HARSH_BRAKE_MS2) {
+                    if (accel <= -HARSH_BRAKE_MS2 * factor) {
                         t = t.copy(harshBrakes = t.harshBrakes + 1); lastHarshWall = wall
                         if (harshOn) alerts.harsh(braking = true)
-                    } else if (accel >= HARSH_ACCEL_MS2) {
+                    } else if (accel >= HARSH_ACCEL_MS2 * factor) {
                         t = t.copy(harshAccels = t.harshAccels + 1); lastHarshWall = wall
                         if (harshOn) alerts.harsh(braking = false)
                     }
@@ -149,7 +230,9 @@ class TripTracker(
         if (loc.hasBearing() && kmh > 5) lastBearing = loc.bearing
 
         val s = repo.prefs.current
-        SpeedVolume.onSpeed(context, kmh, s.speedVolume)
+        SpeedVolume.onSpeed(context, kmh, s.effectiveSpeedVolume)
+        // Long idle during a trip (checked here and in onTick).
+        trip?.let { checkIdleTip(it, wall) }
         if (s.roadAlerts && wall - lastRoadCheckWall >= 1_000) {
             lastRoadCheckWall = wall
             RoadAlerts.maybeFetch(scope, loc)
@@ -274,11 +357,16 @@ class TripTracker(
             overspeedEvents = t?.overspeedEvents ?: 0,
             bearing = if (fix) lastBearing else null,
             roadAlert = if (System.currentTimeMillis() < roadUntil) roadText else null,
+            ecoTip = if (System.currentTimeMillis() < ecoUntil) ecoText else null,
+            ecoEvents = t?.ecoEvents ?: 0,
+            accelMs2 = if (fix) smoothAccel else 0.0,
+            tripMovingMs = t?.movingTimeMs ?: 0L,
         )
     }
 
     companion object {
         const val ROAD_ALERT_SHOW_MS = 12_000L
+        const val ECO_TIP_SHOW_MS = 9_000L
         const val MAX_ACCURACY_M = 150f        // worse than this → "no fix" (first fixes are often rough)
         const val DISTANCE_ACCURACY_M = 35f     // only count distance from fixes at least this good
         const val STILL_KMH = 1.5

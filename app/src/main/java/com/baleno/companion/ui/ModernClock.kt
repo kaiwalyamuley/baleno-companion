@@ -59,7 +59,7 @@ fun DashboardClock(now: Long, compact: Boolean) {
         "neon" -> NeonClock(now, compact)
         "words" -> WordsClock(now, compact)
         "stacked" -> StackedClock(now, compact)
-        else -> ModernClock(now, if (compact) 58.sp else 100.sp)
+        else -> ModernClock(now, if (compact) 58.sp else 84.sp)
     }
 }
 

@@ -28,9 +28,16 @@ class Repository(val db: AppDatabase, val prefs: Prefs) {
         db.maintenance().insert(MaintenanceItem(name = name, intervalKm = intervalKm, intervalDays = intervalDays))
     }
 
+    val serviceLog: Flow<List<ServiceRecord>> = db.serviceLog().observeAll()
+
     fun markDone(item: MaintenanceItem) = scope.launch {
-        db.maintenance().update(item.copy(lastDoneKm = odometerKm(), lastDoneDate = System.currentTimeMillis()))
+        val now = System.currentTimeMillis()
+        val odo = odometerKm()
+        db.maintenance().update(item.copy(lastDoneKm = odo, lastDoneDate = now))
+        db.serviceLog().insert(ServiceRecord(itemName = item.name, time = now, odometerKm = odo))
     }
+
+    fun deleteServiceRecord(r: ServiceRecord) = scope.launch { db.serviceLog().delete(r) }
 
     fun deleteMaintenance(item: MaintenanceItem) = scope.launch { db.maintenance().delete(item) }
 

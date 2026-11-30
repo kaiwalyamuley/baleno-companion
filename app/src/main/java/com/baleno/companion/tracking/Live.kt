@@ -19,6 +19,12 @@ data class LiveStatus(
     val bearing: Float? = null,
     /** e.g. "Speed camera in 300 m · limit 60", shown for a few seconds. */
     val roadAlert: String? = null,
+    /** Eco trainer tip, shown for a few seconds. */
+    val ecoTip: String? = null,
+    val ecoEvents: Int = 0,
+    /** Smoothed acceleration (m/s²), for the ambient light. */
+    val accelMs2: Double = 0.0,
+    val tripMovingMs: Long = 0,
 )
 
 /** Live drive score for the current trip, same formula as a finished trip's score. */

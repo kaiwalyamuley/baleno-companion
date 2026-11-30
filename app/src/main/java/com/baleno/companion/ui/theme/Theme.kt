@@ -106,6 +106,7 @@ fun fontById(id: String): DashFont = DashFonts.firstOrNull { it.id == id } ?: Da
 object Look {
     var theme by mutableStateOf(Themes.first())
     var font by mutableStateOf(DashFonts.first())
+    var nightVision by mutableStateOf(false)
 }
 
 val Accent: Color get() = Look.theme.accent
@@ -179,6 +180,23 @@ val DayPalette = CarPalette(
     glow = 0.6f,
 )
 
+/** Night vision: pure black, brighter text and edges, dimmer glow, for maximum contrast after dark. */
+val NightVisionPalette = NightPalette.copy(
+    bg = Color.Black,
+    text = Color.White,
+    muted = Color(0xFFB4BCC8),
+    glassTop = Color(0x1FFFFFFF),
+    glassBottom = Color(0x05FFFFFF),
+    borderTop = Color(0x99FFFFFF),
+    borderBottom = Color(0x33FFFFFF),
+    track = Color(0x33FFFFFF),
+    tick = Color(0xFFFFFFFF),
+    tickMinor = Color(0x80FFFFFF),
+    chip = Color(0x29FFFFFF),
+    rail = Color(0xFF000000),
+    glow = 0.45f,
+)
+
 val LocalPalette = compositionLocalOf { NightPalette }
 
 /** Shortcuts for the current day/night palette. */
@@ -246,7 +264,11 @@ private fun animatedPalette(target: CarPalette): CarPalette {
 fun BalenoTheme(dark: Boolean = true, content: @Composable () -> Unit) {
     val t = Look.theme
     val f = Look.font
-    val target = if (dark) NightPalette.copy(bg = t.nightBg) else DayPalette.copy(bg = t.dayBg)
+    val target = when {
+        dark && Look.nightVision -> NightVisionPalette
+        dark -> NightPalette.copy(bg = t.nightBg)
+        else -> DayPalette.copy(bg = t.dayBg)
+    }
     val palette = animatedPalette(target)
     val scheme = remember(t, dark) { if (dark) nightScheme(t) else dayScheme(t) }
     val type = remember(f) { typography(f) }

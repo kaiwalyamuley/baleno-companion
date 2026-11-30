@@ -114,25 +114,24 @@ fun SettingsScreen() {
                 Text("Clock", color = Muted, style = MaterialTheme.typography.labelLarge)
                 ChoiceGrid(ClockStyles, s.clockStyle, columns = 4) { id -> repo.prefs.update { it.copy(clockStyle = id) } }
                 Text("Home dashboard", color = Muted, style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("minimal" to "Minimal", "detailed" to "Detailed").forEach { (style, label) ->
-                        val selected = s.dashboardStyle == style
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .pressable { repo.prefs.update { it.copy(dashboardStyle = style) } }
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                                .then(
-                                    if (selected) Modifier.background(com.baleno.companion.ui.theme.AccentBrush)
-                                    else Modifier.background(com.baleno.companion.ui.theme.LocalPalette.current.chip)
-                                )
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) OnAccent else com.baleno.companion.ui.theme.LocalPalette.current.text)
-                        }
-                    }
-                }
+                ChoiceGrid(
+                    listOf("minimal" to "Minimal", "detailed" to "Detailed", "cockpit" to "Virtual cockpit"),
+                    s.dashboardStyle, columns = 3,
+                ) { v -> repo.prefs.update { it.copy(dashboardStyle = v) } }
+                SwitchRow("Night vision (high contrast after dark)", s.nightVision) { v -> repo.prefs.update { it.copy(nightVision = v) } }
+                Text("Ambient lighting", color = Muted, style = MaterialTheme.typography.labelLarge)
+                ChoiceGrid(
+                    listOf("drive" to "Driving style", "music" to "Music pulse", "theme" to "Theme only"),
+                    s.ambientMode, columns = 3,
+                ) { v -> repo.prefs.update { it.copy(ambientMode = v) } }
+                Text(
+                    when (s.ambientMode) {
+                        "drive" -> "Calm blue when cruising, amber when driving sportily, red when speeding."
+                        "music" -> "The glow breathes gently while music plays (red when speeding)."
+                        else -> "Glow in your theme colour (red when speeding)."
+                    },
+                    style = MaterialTheme.typography.labelMedium, color = Muted,
+                )
                 Text("Theme", color = Muted, style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("auto" to "Auto (sunrise/sunset)", "day" to "Day", "night" to "Night").forEach { (mode, label) ->
@@ -190,6 +189,42 @@ fun SettingsScreen() {
 
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Driving assist")
+                Text("Drive mode", color = Muted, style = MaterialTheme.typography.labelLarge)
+                ChoiceGrid(
+                    listOf("comfort" to "Comfort", "sport" to "Sport", "eco" to "Eco"),
+                    s.driveMode, columns = 3,
+                ) { v -> repo.prefs.update { it.copy(driveMode = v) } }
+                Text(
+                    when (s.driveMode) {
+                        "sport" -> "Sport: red cabin, full ticked gauge, louder speed volume, tolerant harsh alerts."
+                        "eco" -> "Eco: green cabin, minimal gauge, gentle speed volume, stricter eco tips and alerts."
+                        else -> "Comfort: your colour theme, minimal gauge, your speed-volume setting."
+                    },
+                    style = MaterialTheme.typography.labelMedium, color = Muted,
+                )
+                Text("While driving show", color = Muted, style = MaterialTheme.typography.labelLarge)
+                ChoiceGrid(
+                    listOf("cockpit" to "Virtual cockpit", "buttons" to "Big buttons"),
+                    s.drivingView, columns = 2,
+                ) { v -> repo.prefs.update { it.copy(drivingView = v) } }
+                SwitchRow("Eco trainer tips", s.ecoTips) { v -> repo.prefs.update { it.copy(ecoTips = v) } }
+                SwitchRow("Arrival assist (suggest usual destinations)", s.arrivalAssist) { v -> repo.prefs.update { it.copy(arrivalAssist = v) } }
+                SwitchRow("Goodbye card with trip summary", s.goodbyeCard) { v -> repo.prefs.update { it.copy(goodbyeCard = v) } }
+                Text("Sound profile", color = Muted, style = MaterialTheme.typography.labelLarge)
+                ChoiceGrid(com.baleno.companion.util.SoundProfile.profiles, s.soundProfile, columns = 3) { v ->
+                    repo.prefs.update { it.copy(soundProfile = v) }
+                }
+                val tickEq by rememberNow(2_000)
+                Text(
+                    remember(tickEq, s.soundProfile) {
+                        when (com.baleno.companion.util.SoundProfile.supported) {
+                            false -> "This head unit blocks app equalizers. Use its own EQ / DSP app instead."
+                            true -> "Applied to all music through the system equalizer."
+                            null -> "Pick a profile to apply it to all music."
+                        }
+                    },
+                    style = MaterialTheme.typography.labelMedium, color = Muted,
+                )
                 Text("Speed-adaptive volume", color = Muted, style = MaterialTheme.typography.labelLarge)
                 ChoiceGrid(
                     listOf("off" to "Off", "low" to "Low", "medium" to "Medium", "high" to "High"),

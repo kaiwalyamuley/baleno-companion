@@ -159,13 +159,38 @@ private fun AppContent(settings: com.baleno.companion.data.Settings) {
     LaunchedEffect(replay) { if (replay > 0) showWelcome = true }
     BackHandler(enabled = tab != Tab.Home) { tab = Tab.Home }
     val driving = rememberDrivingMode(live, settings.drivingMode)
+
+    // Goodbye card: a minute parked at the end of a real drive (> 1 km); hides when you move off.
+    var showGoodbye by remember { mutableStateOf(false) }
+    var dismissedTrip by remember { mutableStateOf<Long?>(null) }
+    val parked = live.tripId != null && live.gpsFix && live.speedKmh < 2 && live.tripDistanceM > 1_000 &&
+        settings.goodbyeCard && dismissedTrip != live.tripId
+    LaunchedEffect(parked) {
+        showGoodbye = false
+        if (parked) { kotlinx.coroutines.delay(60_000); showGoodbye = true }
+    }
     val homeRequests by HomeNav.requests.collectAsState()
     LaunchedEffect(homeRequests) { if (homeRequests > 0) tab = Tab.Home }
 
     Box(Modifier.fillMaxSize()) {
         // Ambient light turns red while over the speed limit.
-        val ambient by animateColorAsState(if (live.overspeed) Bad else Accent, tween(600), label = "ambient")
-        AmbientBackground(ambient)
+        // Ambient lighting sync: red when speeding; in "drive" mode amber when driving sportily,
+        // calm blue when cruising; in "music" mode it breathes while music plays.
+        var sporty by remember { mutableStateOf(false) }
+        val sportyNow = kotlin.math.abs(live.accelMs2) > 1.6 || live.speedKmh > 95
+        LaunchedEffect(sportyNow) {
+            if (sportyNow) sporty = true else { kotlinx.coroutines.delay(8_000); sporty = false }
+        }
+        val target = when {
+            live.overspeed -> Bad
+            settings.ambientMode != "drive" -> Accent
+            sporty -> Color(0xFFFFA43A)
+            live.gpsFix && live.speedKmh > 15 -> Color(0xFF3B82F6)
+            else -> Accent
+        }
+        val ambient by animateColorAsState(target, tween(1200), label = "ambient")
+        val musicActive = settings.ambientMode == "music" && rememberMusicActive()
+        AmbientBackground(ambient, pulse = musicActive)
 
         Row(Modifier.fillMaxSize()) {
             Column(
@@ -184,8 +209,10 @@ private fun AppContent(settings: com.baleno.companion.data.Settings) {
                 modifier = Modifier.weight(1f).fillMaxHeight().padding(16.dp),
             ) { t ->
                 when (t) {
-                    Tab.Home -> if (driving) {
-                        DrivingHome()
+                    Tab.Home -> if (settings.dashboardStyle == "cockpit") {
+                        CockpitHome()
+                    } else if (driving) {
+                        if (settings.drivingView == "cockpit") CockpitHome() else DrivingHome()
                     } else if (settings.dashboardStyle == "detailed") {
                         HomeScreen(onOpenMap = { tab = Tab.Map })
                     } else {
@@ -201,6 +228,8 @@ private fun AppContent(settings: com.baleno.companion.data.Settings) {
                 }
             }
         }
+
+        if (showGoodbye && !showWelcome) GoodbyeOverlay { dismissedTrip = live.tripId; showGoodbye = false }
 
         if (showWelcome) {
             WelcomeOverlay(Color(settings.carColor), greeting(System.currentTimeMillis(), settings.driverName)) {

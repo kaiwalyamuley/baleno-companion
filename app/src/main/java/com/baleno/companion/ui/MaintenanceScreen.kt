@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -66,14 +71,18 @@ fun MaintenanceScreen() {
             BigButton("Add", Icons.Filled.Add) { showAdd = true }
         }
         Spacer(Modifier.height(12.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 320.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(sorted, key = { it.first.id }) { (item, due) ->
-                MaintenanceCard(item, due, onDone = { repo.markDone(item) }, onDelete = { confirmDelete = item })
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 300.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1.7f),
+            ) {
+                items(sorted, key = { it.first.id }) { (item, due) ->
+                    MaintenanceCard(item, due, onDone = { repo.markDone(item) }, onDelete = { confirmDelete = item })
+                }
             }
+            ServicePlanner(sorted, settings, Modifier.weight(1f))
         }
     }
 
@@ -92,6 +101,75 @@ fun MaintenanceScreen() {
             onConfirm = { repo.deleteMaintenance(item); confirmDelete = null },
             onDismiss = { confirmDelete = null },
         )
+    }
+}
+
+/** Skoda Connect-style planner: countdown to the next job, call the service centre, history. */
+@Composable
+private fun ServicePlanner(sorted: List<Pair<MaintenanceItem, DueInfo>>, settings: com.baleno.companion.data.Settings, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repo = BalenoApp.repo
+    val history by repo.serviceLog.collectAsState(initial = emptyList())
+    var phone by remember { mutableStateOf(settings.serviceCentrePhone) }
+    val next = sorted.filter { it.second.level != DueLevel.UNKNOWN }
+        .minByOrNull { (_, d) -> minOf(d.daysLeft?.toDouble() ?: 1e9, (d.kmLeft ?: 1e9) / 40.0) }
+    Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Panel(Modifier.fillMaxWidth(), padding = 14.dp) {
+            BoardLabel("NEXT SERVICE")
+            if (next == null) {
+                Text("Tap \"Mark done\" after a service to start the countdown.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val (item, due) = next
+                Text(item.name, style = MaterialTheme.typography.titleMedium)
+                val big = due.daysLeft?.let { if (it < 0) "${-it} days late" else "$it days" }
+                    ?: due.kmLeft?.let { if (it < 0) "${Fmt.kmValue(-it)} late" else Fmt.kmValue(it) } ?: "—"
+                Text(
+                    big, fontFamily = com.baleno.companion.ui.theme.Orbitron, fontSize = 30.sp,
+                    color = when (due.level) { DueLevel.OVERDUE -> Bad; DueLevel.SOON -> Warn; else -> Good },
+                )
+                Text(due.text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Panel(Modifier.fillMaxWidth(), padding = 14.dp, spacing = 8.dp) {
+            BoardLabel("SERVICE CENTRE")
+            OutlinedTextField(
+                phone, { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' } },
+                label = { Text("Phone number") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
+            )
+            BigButton("Call service centre", Icons.Filled.Call, Modifier.fillMaxWidth()) {
+                val number = phone.trim()
+                if (number.isEmpty()) {
+                    android.widget.Toast.makeText(context, "Enter the service centre's number first", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    if (number != settings.serviceCentrePhone) repo.prefs.update { it.copy(serviceCentrePhone = number) }
+                    // Opens the dialer (or the head unit's Bluetooth phone app) with the number filled in.
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + number.replace(" ", "")))
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }.onFailure {
+                        android.widget.Toast.makeText(context, "No phone app on this head unit", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        Panel(Modifier.fillMaxWidth(), padding = 14.dp, spacing = 6.dp) {
+            BoardLabel("SERVICE HISTORY")
+            if (history.isEmpty()) {
+                Text("Every \"Mark done\" is recorded here with the date and odometer.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            history.take(30).forEach { r ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(r.itemName, fontWeight = FontWeight.SemiBold)
+                        Text("${Fmt.dateOnly(r.time)} · ${Fmt.kmValue(r.odometerKm)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { repo.deleteServiceRecord(r) }) { Icon(Icons.Filled.Delete, contentDescription = "Remove entry") }
+                }
+            }
+        }
     }
 }
 

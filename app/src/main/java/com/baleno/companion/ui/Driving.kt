@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Home
@@ -104,12 +105,13 @@ fun DrivingHome() {
         Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
             Speedometer(
                 speedKmh = live.speedKmh, hasFix = live.gpsFix, limitKmh = settings.speedLimitKmh,
-                overspeed = live.overspeed, minimal = true, modifier = Modifier.fillMaxWidth().weight(1f),
+                overspeed = live.overspeed, minimal = settings.driveMode != "sport", modifier = Modifier.fillMaxWidth().weight(1f),
             )
             if (live.tripId != null) ScoreChip(live.driveScore)
         }
         Column(Modifier.weight(1.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             RoadAlertBanner(live.roadAlert)
+            EcoTipBanner(live.ecoTip)
             Panel(Modifier.fillMaxWidth().weight(1f), padding = 16.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ArtBox(music.track?.art, music.playing, Modifier.size(96.dp))
@@ -169,6 +171,50 @@ fun RoadAlertBanner(text: String?, modifier: Modifier = Modifier) {
             Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(12.dp))
             Text(text.orEmpty(), color = Color.White, fontFamily = Rajdhani, fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Eco trainer tip, green and calm. */
+@Composable
+fun EcoTipBanner(text: String?, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = text != null,
+        enter = slideInVertically { -it } + fadeIn(),
+        exit = slideOutVertically { -it } + fadeOut(),
+        modifier = modifier,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(Good.copy(alpha = 0.18f))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Eco, contentDescription = null, tint = Good, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(text.orEmpty(), fontFamily = Rajdhani, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 2)
+        }
+    }
+}
+
+/** One-tap Comfort / Sport / Eco selector. */
+@Composable
+fun DriveModeSelector(modifier: Modifier = Modifier) {
+    val repo = BalenoApp.repo
+    val mode = repo.settings.collectAsState().value.driveMode
+    val p = LocalPalette.current
+    Row(modifier.clip(RoundedCornerShape(14.dp)).background(p.chip).padding(3.dp)) {
+        listOf("comfort" to "COMFORT", "sport" to "SPORT", "eco" to "ECO").forEach { (id, label) ->
+            val on = id == mode
+            Text(
+                label,
+                fontFamily = Rajdhani, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp,
+                color = if (on) OnAccent else p.muted,
+                modifier = Modifier.clip(RoundedCornerShape(11.dp))
+                    .then(if (on) Modifier.background(AccentBrush) else Modifier)
+                    .pressable { repo.prefs.update { it.copy(driveMode = id) } }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
         }
     }
 }

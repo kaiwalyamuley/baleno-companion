@@ -129,6 +129,7 @@ fun HomeScreen(onOpenMap: () -> Unit) {
         // ── Navigation, service ──
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             RoadAlertBanner(Live.status.collectAsState().value.roadAlert)
+            EcoTipBanner(Live.status.collectAsState().value.ecoTip)
             NavigationBoard(onOpenMap, Modifier.fillMaxWidth().weight(1f).entrance(4))
             ServiceMini(items, odo, now, Modifier.fillMaxWidth().entrance(5))
         }

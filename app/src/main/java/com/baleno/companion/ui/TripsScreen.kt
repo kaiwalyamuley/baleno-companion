@@ -52,6 +52,7 @@ import com.baleno.companion.data.distanceKm
 import com.baleno.companion.data.durationMs
 import com.baleno.companion.data.fuelStats
 import com.baleno.companion.data.score
+import com.baleno.companion.data.ecoScore
 import com.baleno.companion.ui.theme.Bad
 import com.baleno.companion.ui.theme.Good
 import com.baleno.companion.ui.theme.Warn
@@ -172,6 +173,7 @@ private fun TripDetail(trip: Trip, kmpl: Double, price: Double, now: Long, onDel
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth()) {
+            Stat("Eco score", trip.ecoScore.toString(), Modifier.weight(1f), scoreColor(trip.ecoScore))
             Stat("Idle", Fmt.duration(trip.idleTimeMs), Modifier.weight(1f))
             Stat("Est. fuel", "${Fmt.num(litres)} L", Modifier.weight(1f))
             Stat("Est. cost", Fmt.money(litres * price), Modifier.weight(1f))

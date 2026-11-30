@@ -92,13 +92,8 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
-    // True after ~60 s standing still with a fix during a trip (likely parking, not a signal).
-    var stoppedLong by remember { mutableStateOf(false) }
-    val stopped = live.tripId != null && live.gpsFix && live.speedKmh < 2
-    LaunchedEffect(stopped) {
-        stoppedLong = false
-        if (stopped) { kotlinx.coroutines.delay(60_000); stoppedLong = true }
-    }
+    val fuel by repo.fuel.collectAsState(initial = emptyList())
+    val kmpl = remember(fuel, settings.defaultKmpl) { com.baleno.companion.data.fuelStats(fuel).avgKmpl ?: settings.defaultKmpl }
     val todayKm = trips.filter { it.startTime >= dayStart }.sumOf { it.distanceKm }
 
     Row(Modifier.fillMaxSize()) {
@@ -112,7 +107,7 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
                 hasFix = live.gpsFix,
                 limitKmh = settings.speedLimitKmh,
                 overspeed = live.overspeed,
-                minimal = true,
+                minimal = settings.driveMode != "sport",
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(8.dp),
             )
             Row(
@@ -131,6 +126,8 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 ScoreChip(live.driveScore)
             }
+            Spacer(Modifier.height(8.dp))
+            DriveModeSelector()
         }
 
         // ── Time, music, shortcuts ──
@@ -148,18 +145,15 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 WeatherChip()
+                ArrivalChip(Modifier.padding(top = 6.dp))
             }
 
             RoadAlertBanner(live.roadAlert)
+            EcoTipBanner(live.ecoTip)
 
-            // Stopped for a minute during a trip: offer the parking QR for your phone.
-            val gpsLat = gps.lat
-            val gpsLon = gps.lon
-            if (stoppedLong && gpsLat != null && gpsLon != null) {
-                ParkingCard(gpsLat, gpsLon, "Parking here?", Modifier.fillMaxWidth(), qr = 76.dp)
-            } else
-            // Glance tiles: odometer, today / this trip, next service (turns amber when due)
-            Row(Modifier.fillMaxWidth().entrance(2), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Swipe: glance tiles → trip computer (since start / since refuel / long-term)
+            TripComputerPager(trips, fuel, kmpl, live, Modifier.fillMaxWidth().entrance(2)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlanceTile("ODOMETER", "${Fmt.num(odo, 0)}", "km", Modifier.weight(1f))
                 if (live.tripId != null) {
                     GlanceTile("THIS TRIP", Fmt.num(live.tripDistanceM / 1000.0), "km", Modifier.weight(1f))
@@ -185,6 +179,7 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
                     Modifier.weight(1.3f),
                     warn = next?.second?.level == DueLevel.OVERDUE || next?.second?.level == DueLevel.SOON,
                 )
+            }
             }
 
             // Now playing with progress and volume slider
