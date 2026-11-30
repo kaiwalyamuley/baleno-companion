@@ -46,7 +46,9 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
 
     suspend fun onFix(loc: Location) {
         val wall = System.currentTimeMillis()
-        if (loc.hasAccuracy() && loc.accuracy > MAX_ACCURACY_M) {
+        // Cheap head-unit GPS chips often report accuracy 0 ("unknown"); treat that as usable.
+        val acc = if (loc.hasAccuracy() && loc.accuracy > 0f) loc.accuracy else null
+        if (acc != null && acc > MAX_ACCURACY_M) {
             publish(kmh = 0.0, fix = false)
             return
         }
@@ -58,7 +60,8 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
             prev != null && dtS > 0 -> prev.distanceTo(loc) / dtS
             else -> 0.0
         }
-        val kmh = speedMs * 3.6
+        val rawKmh = speedMs * 3.6
+        val kmh = if (rawKmh < STILL_KMH) 0.0 else rawKmh   // hide GPS jitter while parked
 
         var t = trip
         if (t == null) {
@@ -73,7 +76,7 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
                 t = if (moving) t.copy(movingTimeMs = t.movingTimeMs + ms) else t.copy(idleTimeMs = t.idleTimeMs + ms)
                 if (moving) {
                     val d = prev.distanceTo(loc).toDouble()
-                    if (d < MAX_JUMP_M) {
+                    if (d < MAX_JUMP_M && (acc == null || acc <= DISTANCE_ACCURACY_M)) {
                         t = t.copy(distanceM = t.distanceM + d)
                         unflushedMeters += d
                     }
@@ -222,7 +225,9 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
     }
 
     companion object {
-        const val MAX_ACCURACY_M = 30f
+        const val MAX_ACCURACY_M = 60f          // worse than this → "no fix"
+        const val DISTANCE_ACCURACY_M = 35f     // only count distance from fixes at least this good
+        const val STILL_KMH = 1.5
         const val START_KMH = 10.0
         const val START_FIXES = 3
         const val MOVING_KMH = 3.0

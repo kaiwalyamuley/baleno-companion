@@ -3,19 +3,38 @@ package com.baleno.companion.ui
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,44 +42,134 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.baleno.companion.ui.theme.AccentBrush
+import com.baleno.companion.ui.theme.Cyan
+import com.baleno.companion.ui.theme.Ink
+import com.baleno.companion.ui.theme.Muted
 import kotlinx.coroutines.delay
+import java.util.Calendar
 
+private val PanelShape = RoundedCornerShape(24.dp)
+val GlassFill = Brush.verticalGradient(listOf(Color(0x1CFFFFFF), Color(0x08FFFFFF)))
+val GlassBorder = Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x0DFFFFFF)))
+
+/** Frosted-glass card used across the app. */
 @Composable
-fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(Modifier.padding(18.dp), content = content)
-    }
+fun Panel(
+    modifier: Modifier = Modifier,
+    padding: Dp = 18.dp,
+    spacing: Dp = 0.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier
+            .clip(PanelShape)
+            .background(GlassFill)
+            .border(1.dp, GlassBorder, PanelShape)
+            .padding(padding),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(spacing),
+        content = content,
+    )
 }
 
 @Composable
 fun Stat(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified) {
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = valueColor)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Muted)
+        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Normal, color = valueColor)
+    }
+}
+
+/** A number that counts smoothly to its new value. */
+@Composable
+fun AnimatedStat(label: String, value: Double, unit: String, digits: Int, modifier: Modifier = Modifier) {
+    val v by animateFloatAsState(value.toFloat(), tween(700, easing = FastOutSlowInEasing), label = "stat")
+    Stat(label, "%.${digits}f %s".format(v, unit), modifier)
+}
+
+/** Shrinks slightly while pressed — feels physical on a touchscreen. */
+@Composable
+fun Modifier.pressable(onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.93f else 1f, tween(120), label = "press")
+    return this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+}
+
+/** Fade + rise in, staggered by [index], when a screen appears. */
+@Composable
+fun Modifier.entrance(index: Int): Modifier {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(index * 110L)
+        a.animateTo(1f, tween(550, easing = FastOutSlowInEasing))
+    }
+    return this.graphicsLayer {
+        alpha = a.value
+        translationY = (1f - a.value) * 48f
     }
 }
 
 @Composable
 fun BigButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = modifier.heightIn(min = 64.dp), shape = RoundedCornerShape(16.dp)) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(text, style = MaterialTheme.typography.titleMedium)
+    Row(
+        modifier
+            .pressable(onClick)
+            .heightIn(min = 58.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(AccentBrush)
+            .padding(horizontal = 22.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(26.dp), tint = Color.White)
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun GradientProgress(fraction: Float, brush: Brush, modifier: Modifier = Modifier) {
+    val f by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(900, easing = FastOutSlowInEasing), label = "progress")
+    Box(modifier.height(6.dp).clip(CircleShape).background(Color(0x1FFFFFFF))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(f).clip(CircleShape).background(brush))
+    }
+}
+
+/** Slowly drifting ambient light behind everything. Only the draw phase re-runs. */
+@Composable
+fun AmbientBackground(accent: Color, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "ambient")
+    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(18_000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
+    Canvas(modifier.fillMaxSize()) {
+        drawRect(Ink)
+        val r1 = size.minDimension * 1.1f
+        val c1 = Offset(size.width * (0.12f + 0.22f * p), size.height * (0.15f + 0.3f * p))
+        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.16f), Color.Transparent), center = c1, radius = r1), r1, c1)
+        val r2 = size.minDimension * 0.9f
+        val c2 = Offset(size.width * (0.9f - 0.18f * p), size.height * (0.95f - 0.25f * p))
+        drawCircle(Brush.radialGradient(listOf(Cyan.copy(alpha = 0.09f), Color.Transparent), center = c2, radius = r2), r2, c2)
     }
 }
 
@@ -84,6 +193,21 @@ fun ConfirmDialog(title: String, confirmText: String = "Delete", onConfirm: () -
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirmText) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+fun greeting(now: Long, name: String): String {
+    val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+    val part = when (hour) {
+        in 5..11 -> "Good morning"
+        in 12..16 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    return if (name.isBlank()) part else "$part, ${name.trim()}"
+}
+
+fun isNight(now: Long): Boolean {
+    val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+    return hour >= 18 || hour < 6
 }
 
 /** Current time, refreshed every [periodMs]. */

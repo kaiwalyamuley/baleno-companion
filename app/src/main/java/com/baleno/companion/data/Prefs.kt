@@ -16,6 +16,11 @@ data class Settings(
     val gpsAtBaseM: Double = 0.0,
     val gpsTotalM: Double = 0.0,
     val seeded: Boolean = false,
+    /** ARGB body colour for the car illustration (default: a Nexa-style blue). */
+    val carColor: Long = 0xFF1F4BA5,
+    val useCarPhoto: Boolean = false,
+    val welcomeAnimation: Boolean = true,
+    val driverName: String = "",
 )
 
 class Prefs(context: Context) {
@@ -42,6 +47,10 @@ class Prefs(context: Context) {
             gpsAtBaseM = sp.getDouble("gpsAtBaseM", d.gpsAtBaseM),
             gpsTotalM = sp.getDouble("gpsTotalM", d.gpsTotalM),
             seeded = sp.getBoolean("seeded", d.seeded),
+            carColor = sp.getLong("carColor", d.carColor),
+            useCarPhoto = sp.getBoolean("useCarPhoto", d.useCarPhoto),
+            welcomeAnimation = sp.getBoolean("welcomeAnimation", d.welcomeAnimation),
+            driverName = sp.getString("driverName", d.driverName) ?: "",
         )
     }
 
@@ -56,6 +65,10 @@ class Prefs(context: Context) {
             .putString("gpsAtBaseM", s.gpsAtBaseM.toString())
             .putString("gpsTotalM", s.gpsTotalM.toString())
             .putBoolean("seeded", s.seeded)
+            .putLong("carColor", s.carColor)
+            .putBoolean("useCarPhoto", s.useCarPhoto)
+            .putBoolean("welcomeAnimation", s.welcomeAnimation)
+            .putString("driverName", s.driverName)
             .apply()
     }
 

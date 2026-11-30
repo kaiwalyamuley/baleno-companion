@@ -7,44 +7,58 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.baleno.companion.BalenoApp
 import com.baleno.companion.data.Repository
 import com.baleno.companion.tracking.Live
 import com.baleno.companion.tracking.TrackingService
+import com.baleno.companion.ui.theme.Accent
 import com.baleno.companion.ui.theme.Good
+import com.baleno.companion.ui.theme.Muted
 import com.baleno.companion.ui.theme.Warn
+import com.baleno.companion.util.CarPhoto
 import com.baleno.companion.util.Fmt
 import com.baleno.companion.util.Perms
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val repo = BalenoApp.repo
     val s by repo.settings.collectAsState()
     val live by Live.status.collectAsState()
@@ -53,88 +67,144 @@ fun SettingsScreen() {
     var breakMin by remember { mutableStateOf(s.breakReminderMin.toString()) }
     var fuelPrice by remember { mutableStateOf(Fmt.num(s.fuelPricePerL, 2)) }
     var kmpl by remember { mutableStateOf(Fmt.num(s.defaultKmpl, 1)) }
+    var name by remember { mutableStateOf(s.driverName) }
     val initialOdo = remember { Fmt.num(Repository.odometerKm(s), 0) }
     var odo by remember { mutableStateOf(initialOdo) }
 
-    // Re-check permissions when coming back from Android's settings screens.
-    var resumeTick by remember { mutableIntStateOf(0) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
-    val hasLocation = remember(resumeTick) { Perms.hasLocation(context) }
-    val hasBackground = remember(resumeTick) { Perms.hasBackgroundLocation(context) }
+    val hasLocation = rememberLocationPermission()
+    val hasBackground = remember(hasLocation) { Perms.hasBackgroundLocation(context) }
 
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            if (CarPhoto.save(context, uri)) {
+                repo.prefs.update { it.copy(useCarPhoto = true) }
+                Toast.makeText(context, "Photo set", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Couldn't read that image", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Driving", style = MaterialTheme.typography.titleLarge)
-            NumberField(speedLimit, { speedLimit = it }, "Beep above (km/h)", Modifier.fillMaxWidth())
-            NumberField(breakMin, { breakMin = it }, "Break reminder after (minutes, 0 = off)", Modifier.fillMaxWidth())
-            Text("Fuel", style = MaterialTheme.typography.titleLarge)
-            NumberField(fuelPrice, { fuelPrice = it }, "Petrol price (₹ per litre)", Modifier.fillMaxWidth())
-            NumberField(kmpl, { kmpl = it }, "Mileage to assume until the fuel log has data (km/l)", Modifier.fillMaxWidth())
-            Text("Odometer", style = MaterialTheme.typography.titleLarge)
-            NumberField(odo, { odo = it }, "Current odometer reading (km)", Modifier.fillMaxWidth())
-            Button(onClick = {
-                repo.prefs.update { cur ->
-                    cur.copy(
-                        speedLimitKmh = speedLimit.toIntOrNull()?.coerceIn(20, 200) ?: cur.speedLimitKmh,
-                        breakReminderMin = breakMin.toIntOrNull()?.coerceIn(0, 600) ?: cur.breakReminderMin,
-                        fuelPricePerL = fuelPrice.toDoubleOrNull()?.takeIf { it > 0 } ?: cur.fuelPricePerL,
-                        defaultKmpl = kmpl.toDoubleOrNull()?.takeIf { it > 0 } ?: cur.defaultKmpl,
-                    )
+            Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
+                SectionTitle("Appearance")
+                CarIllustration(Color(s.carColor), Modifier.fillMaxWidth().height(110.dp), headlights = { 1f })
+                Text(BalenoColors.firstOrNull { it.second == s.carColor }?.first ?: "Custom", color = Muted)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    BalenoColors.forEach { (_, argb) ->
+                        val selected = s.carColor == argb
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .pressable { repo.prefs.update { it.copy(carColor = argb) } }
+                                .clip(CircleShape)
+                                .background(Color(argb))
+                                .border(if (selected) 3.dp else 1.dp, if (selected) Accent else Color(0x55FFFFFF), CircleShape)
+                        )
+                    }
                 }
-                if (odo != initialOdo) odo.toDoubleOrNull()?.let { repo.calibrateOdometer(it) }
-                Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
-            }) { Text("Save settings") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { pickPhoto.launch("image/*") }) { Text("Use my car photo") }
+                    if (s.useCarPhoto) {
+                        OutlinedButton(onClick = { repo.prefs.update { it.copy(useCarPhoto = false) } }) { Text("Use drawing") }
+                    }
+                }
+                OutlinedTextField(
+                    name, { name = it },
+                    label = { Text("Your name (for the greeting)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                SwitchRow("Welcome animation on start", s.welcomeAnimation) { v -> repo.prefs.update { it.copy(welcomeAnimation = v) } }
+                OutlinedButton(onClick = { Welcome.replay.value++ }) { Text("Play welcome now") }
+            }
+
+            Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
+                SectionTitle("Driving & fuel")
+                NumberField(speedLimit, { speedLimit = it }, "Beep above (km/h)", Modifier.fillMaxWidth())
+                NumberField(breakMin, { breakMin = it }, "Break reminder after (minutes, 0 = off)", Modifier.fillMaxWidth())
+                NumberField(fuelPrice, { fuelPrice = it }, "Petrol price (₹ per litre)", Modifier.fillMaxWidth())
+                NumberField(kmpl, { kmpl = it }, "Mileage until the fuel log has data (km/l)", Modifier.fillMaxWidth())
+                NumberField(odo, { odo = it }, "Current odometer reading (km)", Modifier.fillMaxWidth())
+                Button(onClick = {
+                    repo.prefs.update { cur ->
+                        cur.copy(
+                            speedLimitKmh = speedLimit.toIntOrNull()?.coerceIn(20, 200) ?: cur.speedLimitKmh,
+                            breakReminderMin = breakMin.toIntOrNull()?.coerceIn(0, 600) ?: cur.breakReminderMin,
+                            fuelPricePerL = fuelPrice.toDoubleOrNull()?.takeIf { it > 0 } ?: cur.fuelPricePerL,
+                            defaultKmpl = kmpl.toDoubleOrNull()?.takeIf { it > 0 } ?: cur.defaultKmpl,
+                            driverName = name.trim(),
+                        )
+                    }
+                    if (odo != initialOdo) odo.toDoubleOrNull()?.let { repo.calibrateOdometer(it) }
+                    Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
+                }) { Text("Save settings") }
+            }
         }
 
         Column(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Trip logging", style = MaterialTheme.typography.titleLarge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Start automatically", modifier = Modifier.weight(1f))
-                Switch(checked = s.autoStart, onCheckedChange = { v -> repo.prefs.update { it.copy(autoStart = v) } })
-            }
-            Text(
-                if (live.tracking) "Logging is running" else "Logging is stopped",
-                color = if (live.tracking) Good else Warn,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { TrackingService.start(context) }) { Text("Start") }
-                OutlinedButton(onClick = { TrackingService.stop(context) }) { Text("Stop") }
+            Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
+                SectionTitle("GPS")
+                GpsDiagnostics()
             }
 
-            Text("Head unit setup", style = MaterialTheme.typography.titleLarge)
-            StatusLine("Location permission", hasLocation)
-            if (Build.VERSION.SDK_INT >= 29) {
-                StatusLine("Location \"Allow all the time\" (for start on boot)", hasBackground)
+            Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
+                SectionTitle("Trip logging")
+                SwitchRow("Start automatically", s.autoStart) { v -> repo.prefs.update { it.copy(autoStart = v) } }
+                Text(
+                    if (live.tracking) "Logging is running" else "Logging is stopped",
+                    color = if (live.tracking) Good else Warn,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = { TrackingService.start(context) }) { Text("Start") }
+                    OutlinedButton(onClick = { TrackingService.stop(context) }) { Text("Stop") }
+                }
             }
-            OutlinedButton(onClick = { openAppSettings(context) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Open app permissions")
+
+            Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
+                SectionTitle("Head unit setup")
+                if (Build.VERSION.SDK_INT >= 29) {
+                    Row(Modifier.fillMaxWidth()) {
+                        Text("Location \"Allow all the time\"", modifier = Modifier.weight(1f))
+                        Text(if (hasBackground) "Granted" else "Missing", color = if (hasBackground) Good else Warn)
+                    }
+                }
+                OutlinedButton(onClick = { openAppSettings(context) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open app permissions")
+                }
+                OutlinedButton(onClick = { requestNoBatteryOptimisation(context) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Stop Android from killing logging")
+                }
+                OutlinedButton(onClick = { open(context, Intent(Settings.ACTION_HOME_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Make this the home screen")
+                }
+                Text(
+                    "Tip: connect the head unit's Wi-Fi to your JioMotive hotspot so it's online whenever the car is on.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Muted,
+                )
             }
-            OutlinedButton(onClick = { requestNoBatteryOptimisation(context) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Stop Android from killing logging")
-            }
-            OutlinedButton(onClick = { open(context, Intent(Settings.ACTION_HOME_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Make this the home screen")
-            }
-            Text(
-                "Tip: connect the head unit's Wi-Fi to your JioMotive hotspot so it's online whenever the car is on.",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
 
 @Composable
-private fun StatusLine(label: String, ok: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge)
+    androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f))
-        Text(if (ok) "Granted" else "Missing", color = if (ok) Good else Warn)
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

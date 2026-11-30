@@ -5,6 +5,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -12,6 +13,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
@@ -28,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,19 +53,53 @@ class TrackingService : Service(), TripTracker.Alerts {
     private var locationManager: LocationManager? = null
     private var tone: ToneGenerator? = null
     private var running = false
+    private var gpsPresent = true
 
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            events.trySend(Event.Fix(location))
+            val acc = if (location.hasAccuracy()) location.accuracy else null
+            Gps.health.update {
+                it.copy(
+                    lastFixTime = System.currentTimeMillis(),
+                    lastAccuracyM = acc,
+                    lastProvider = location.provider,
+                    lat = location.latitude,
+                    lon = location.longitude,
+                )
+            }
+            // Network (Wi-Fi) positions have no speed, so only real GPS feeds trips,
+            // unless the head unit has no GPS provider at all.
+            if (location.provider == LocationManager.GPS_PROVIDER || !gpsPresent) {
+                events.trySend(Event.Fix(location))
+            }
         }
 
         // Must be overridden explicitly: on Android 10 and older these are abstract and
         // missing them crashes with AbstractMethodError.
-        override fun onProviderEnabled(provider: String) {}
-        override fun onProviderDisabled(provider: String) {}
+        override fun onProviderEnabled(provider: String) {
+            if (provider == LocationManager.GPS_PROVIDER) Gps.health.update { it.copy(gpsEnabled = true) }
+        }
+
+        override fun onProviderDisabled(provider: String) {
+            if (provider == LocationManager.GPS_PROVIDER) {
+                Gps.health.update { it.copy(gpsEnabled = false, satellitesUsed = 0) }
+            }
+        }
 
         @Deprecated("Deprecated in Android API 29")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+    }
+
+    private val gnssCallback = object : GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: GnssStatus) {
+            var used = 0
+            for (i in 0 until status.satelliteCount) if (status.usedInFix(i)) used++
+            Gps.health.update { it.copy(satellitesInView = status.satelliteCount, satellitesUsed = used) }
+        }
+
+        override fun onStopped() {
+            Gps.health.update { it.copy(satellitesInView = 0, satellitesUsed = 0) }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -76,7 +113,9 @@ class TrackingService : Service(), TripTracker.Alerts {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!running && !begin()) {
+        if (running) {
+            if (intent?.action == ACTION_RESTART) restartUpdates()
+        } else if (!begin()) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -95,16 +134,9 @@ class TrackingService : Service(), TripTracker.Alerts {
         }
     }
 
-    @SuppressLint("MissingPermission")
     private fun begin(): Boolean {
         val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper())
-        } catch (e: Exception) {
-            // SecurityException (permission revoked) or IllegalArgumentException (no GPS provider).
-            Log.e(TAG, "GPS unavailable", e)
-            return false
-        }
+        if (!requestUpdates(lm)) return false
         locationManager = lm
         running = true
         tone = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }.getOrNull()
@@ -141,12 +173,83 @@ class TrackingService : Service(), TripTracker.Alerts {
         return true
     }
 
+    /** Ask every useful provider for updates. Works even while Location is switched off:
+     *  fixes simply start arriving once the user turns it on. */
+    @SuppressLint("MissingPermission")
+    private fun requestUpdates(lm: LocationManager): Boolean {
+        val providers = runCatching { lm.allProviders }.getOrDefault(emptyList())
+        gpsPresent = LocationManager.GPS_PROVIDER in providers
+        val gpsOn = gpsPresent && runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
+        Gps.health.update {
+            it.copy(serviceRunning = true, gpsPresent = gpsPresent, gpsEnabled = gpsOn, providers = providers)
+        }
+
+        var ok = false
+        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            if (p !in providers) continue
+            try {
+                val interval = if (p == LocationManager.GPS_PROVIDER) 1_000L else 10_000L
+                lm.requestLocationUpdates(p, interval, 0f, listener, Looper.getMainLooper())
+                ok = true
+            } catch (e: Exception) {
+                Log.w(TAG, "requestLocationUpdates($p) failed", e)
+            }
+        }
+        if (!ok) {
+            Log.e(TAG, "No usable location provider. Providers: $providers")
+            Gps.health.update { it.copy(serviceRunning = false) }
+            return false
+        }
+        registerGnss(lm)
+
+        runCatching {
+            val last = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            if (last != null) {
+                Gps.health.update { h ->
+                    if (h.lat != null) h
+                    else h.copy(lat = last.latitude, lon = last.longitude, lastProvider = "${last.provider} (last known)")
+                }
+            }
+        }
+        return true
+    }
+
+    private fun restartUpdates() {
+        val lm = locationManager ?: return
+        lm.removeUpdates(listener)
+        unregisterGnss(lm)
+        requestUpdates(lm)
+    }
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun registerGnss(lm: LocationManager) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                lm.registerGnssStatusCallback(ContextCompat.getMainExecutor(this), gnssCallback)
+            } else {
+                lm.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "GNSS status unavailable", e)
+        }
+    }
+
+    private fun unregisterGnss(lm: LocationManager) {
+        runCatching { lm.unregisterGnssStatusCallback(gnssCallback) }
+    }
+
     override fun onDestroy() {
-        locationManager?.removeUpdates(listener)
+        locationManager?.let {
+            it.removeUpdates(listener)
+            unregisterGnss(it)
+        }
         tone?.release()
         scope.cancel()
         running = false
         Live.status.value = LiveStatus(tracking = false)
+        Gps.health.update { it.copy(serviceRunning = false, satellitesInView = 0, satellitesUsed = 0) }
         super.onDestroy()
     }
 
@@ -163,11 +266,19 @@ class TrackingService : Service(), TripTracker.Alerts {
         private const val TAG = "TrackingService"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "com.baleno.companion.action.STOP_TRACKING"
+        const val ACTION_RESTART = "com.baleno.companion.action.RESTART_GPS"
 
-        fun start(context: Context) {
+        fun start(context: Context) = send(context, null)
+
+        /** Re-registers GPS listeners (or starts the service if it isn't running). */
+        fun restart(context: Context) = send(context, ACTION_RESTART)
+
+        private fun send(context: Context, action: String?) {
             if (!Perms.hasLocation(context)) return
             try {
-                ContextCompat.startForegroundService(context, Intent(context, TrackingService::class.java))
+                val intent = Intent(context, TrackingService::class.java)
+                if (action != null) intent.action = action
+                ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
                 // e.g. ForegroundServiceStartNotAllowedException on Android 12+ from the background.
                 Log.w(TAG, "Could not start tracking", e)
