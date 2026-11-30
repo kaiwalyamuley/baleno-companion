@@ -97,6 +97,8 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     // Play Services Maps pulls an old androidx.fragment; the Activity Result API needs >= 1.3.
     implementation("androidx.fragment:fragment-ktx:1.8.5")
+    // QR code for "where I parked" (pure Java encoder, no camera / scanning).
+    implementation("com.google.zxing:core:3.5.3")
 
     val room = "2.6.1"
     implementation("androidx.room:room-runtime:$room")

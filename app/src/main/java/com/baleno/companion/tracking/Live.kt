@@ -17,7 +17,17 @@ data class LiveStatus(
     val overspeedEvents: Int = 0,
     /** Direction of travel in degrees (0 = north), when moving fast enough to know it. */
     val bearing: Float? = null,
+    /** e.g. "Speed camera in 300 m · limit 60", shown for a few seconds. */
+    val roadAlert: String? = null,
 )
+
+/** Live drive score for the current trip, same formula as a finished trip's score. */
+val LiveStatus.driveScore: Int
+    get() {
+        val per10Km = maxOf(tripDistanceM / 1000.0, 1.0) / 10.0
+        val penalty = (harshBrakes * 6 + harshAccels * 4 + overspeedEvents * 3) / per10Km
+        return (100 - penalty).toInt().coerceIn(0, 100)
+    }
 
 object Live {
     val status = MutableStateFlow(LiveStatus())

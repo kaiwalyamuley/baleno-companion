@@ -45,6 +45,20 @@ data class Settings(
     val onlineArt: Boolean = true,
     /** Map tab: "auto" (Google SDK if a key is built in, else OpenStreetMap), "osm" or "web" (Google Maps website). */
     val mapEngine: String = "auto",
+    /** Speed-adaptive media volume: "off", "low", "medium" or "high". */
+    val speedVolume: String = "medium",
+    /** Chime + banner for speed cameras and speed breakers ahead (OpenStreetMap data). */
+    val roadAlerts: Boolean = true,
+    /** Soft tone on harsh braking / acceleration. */
+    val harshAlerts: Boolean = true,
+    /** Simplified, large-button Home above 20 km/h. */
+    val drivingMode: Boolean = true,
+    /** Weather on the Home dashboard (Open-Meteo, location rounded to ~1 km). */
+    val weather: Boolean = true,
+    /** Where the car was last parked (NaN = unknown). */
+    val parkLat: Double = Double.NaN,
+    val parkLon: Double = Double.NaN,
+    val parkTime: Long = 0L,
 )
 
 class Prefs(context: Context) {
@@ -89,6 +103,14 @@ class Prefs(context: Context) {
             fontStyle = sp.getString("fontStyle", d.fontStyle) ?: d.fontStyle,
             onlineArt = sp.getBoolean("onlineArt", d.onlineArt),
             mapEngine = sp.getString("mapEngine", d.mapEngine) ?: d.mapEngine,
+            speedVolume = sp.getString("speedVolume", d.speedVolume) ?: d.speedVolume,
+            roadAlerts = sp.getBoolean("roadAlerts", d.roadAlerts),
+            harshAlerts = sp.getBoolean("harshAlerts", d.harshAlerts),
+            drivingMode = sp.getBoolean("drivingMode", d.drivingMode),
+            weather = sp.getBoolean("weather", d.weather),
+            parkLat = sp.getDouble("parkLat", d.parkLat),
+            parkLon = sp.getDouble("parkLon", d.parkLon),
+            parkTime = sp.getLong("parkTime", d.parkTime),
         )
     }
 
@@ -121,6 +143,14 @@ class Prefs(context: Context) {
             .putString("fontStyle", s.fontStyle)
             .putBoolean("onlineArt", s.onlineArt)
             .putString("mapEngine", s.mapEngine)
+            .putString("speedVolume", s.speedVolume)
+            .putBoolean("roadAlerts", s.roadAlerts)
+            .putBoolean("harshAlerts", s.harshAlerts)
+            .putBoolean("drivingMode", s.drivingMode)
+            .putBoolean("weather", s.weather)
+            .putString("parkLat", s.parkLat.toString())
+            .putString("parkLon", s.parkLon.toString())
+            .putLong("parkTime", s.parkTime)
             .apply()
     }
 

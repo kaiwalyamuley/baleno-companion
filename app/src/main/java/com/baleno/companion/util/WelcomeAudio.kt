@@ -93,12 +93,22 @@ object WelcomeAudio {
             val odo = Repository.odometerKm(s)
             val now = System.currentTimeMillis()
             val items = withTimeoutOrNull(2_000) { repo.maintenance.first() }.orEmpty()
-            val overdue = items.firstOrNull { it.due(odo, now).level == DueLevel.OVERDUE }
-            val soon = items.firstOrNull { it.due(odo, now).level == DueLevel.SOON }
-            when {
-                overdue != null -> sb.append(" A gentle reminder: ${overdue.name} is overdue.")
-                soon != null -> sb.append(" A gentle reminder: ${soon.name} is due soon.")
-            }
+            // Up to two reminders, most urgent first; dates (insurance, PUC) are spoken precisely.
+            val spoken = items.map { it to it.due(odo, now) }
+                .filter { it.second.level == DueLevel.OVERDUE || it.second.level == DueLevel.SOON }
+                .sortedBy { it.second.level.rank }
+                .take(2)
+                .map { (item, d) ->
+                    val days = d.daysLeft
+                    when {
+                        days != null && days < 0 -> "${item.name} expired ${-days} ${if (days == -1L) "day" else "days"} ago"
+                        days != null && days == 0L -> "${item.name} is due today"
+                        days != null && days < 15 -> "${item.name} is due in $days ${if (days == 1L) "day" else "days"}"
+                        d.level == DueLevel.OVERDUE -> "${item.name} is overdue"
+                        else -> "${item.name} is due soon"
+                    }
+                }
+            if (spoken.isNotEmpty()) sb.append(" A gentle reminder: ${spoken.joinToString(", and ")}.")
         }
         sb.append(" Have a lovely drive.")
         return sb.toString()

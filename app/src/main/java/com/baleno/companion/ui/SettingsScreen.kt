@@ -189,6 +189,32 @@ fun SettingsScreen() {
             }
 
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
+                SectionTitle("Driving assist")
+                Text("Speed-adaptive volume", color = Muted, style = MaterialTheme.typography.labelLarge)
+                ChoiceGrid(
+                    listOf("off" to "Off", "low" to "Low", "medium" to "Medium", "high" to "High"),
+                    s.speedVolume, columns = 4,
+                ) { v -> repo.prefs.update { it.copy(speedVolume = v) } }
+                Text(
+                    "Music gets louder step by step as you speed up and drops back as you slow down. " +
+                        "Change the volume yourself any time: that becomes your new base level.",
+                    style = MaterialTheme.typography.labelMedium, color = Muted,
+                )
+                SwitchRow("Speed camera & speed breaker alerts", s.roadAlerts) { v -> repo.prefs.update { it.copy(roadAlerts = v) } }
+                SwitchRow("Tone on harsh braking / acceleration", s.harshAlerts) { v -> repo.prefs.update { it.copy(harshAlerts = v) } }
+                SwitchRow("Driving mode (big buttons above 20 km/h)", s.drivingMode) { v -> repo.prefs.update { it.copy(drivingMode = v) } }
+                SwitchRow("Weather on Home", s.weather) { v -> repo.prefs.update { it.copy(weather = v) } }
+                Text(
+                    "Alerts use OpenStreetMap data (coverage varies by city). Weather comes from Open-Meteo; " +
+                        "only your location rounded to about 1 km is sent.",
+                    style = MaterialTheme.typography.labelMedium, color = Muted,
+                )
+                if (!s.parkLat.isNaN() && !s.parkLon.isNaN()) {
+                    ParkingCard(s.parkLat, s.parkLon, "Last parked " + Fmt.dateTime(s.parkTime), Modifier.fillMaxWidth(), qr = 96.dp)
+                }
+            }
+
+            Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Driving & fuel")
                 NumberField(speedLimit, { speedLimit = it }, "Beep above (km/h)", Modifier.fillMaxWidth())
                 NumberField(breakMin, { breakMin = it }, "Break reminder after (minutes, 0 = off)", Modifier.fillMaxWidth())

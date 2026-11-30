@@ -158,6 +158,7 @@ private fun AppContent(settings: com.baleno.companion.data.Settings) {
     val replay by Welcome.replay.collectAsState()
     LaunchedEffect(replay) { if (replay > 0) showWelcome = true }
     BackHandler(enabled = tab != Tab.Home) { tab = Tab.Home }
+    val driving = rememberDrivingMode(live, settings.drivingMode)
     val homeRequests by HomeNav.requests.collectAsState()
     LaunchedEffect(homeRequests) { if (homeRequests > 0) tab = Tab.Home }
 
@@ -183,7 +184,9 @@ private fun AppContent(settings: com.baleno.companion.data.Settings) {
                 modifier = Modifier.weight(1f).fillMaxHeight().padding(16.dp),
             ) { t ->
                 when (t) {
-                    Tab.Home -> if (settings.dashboardStyle == "detailed") {
+                    Tab.Home -> if (driving) {
+                        DrivingHome()
+                    } else if (settings.dashboardStyle == "detailed") {
                         HomeScreen(onOpenMap = { tab = Tab.Map })
                     } else {
                         MinimalHome(onOpenMap = { tab = Tab.Map }, onOpenMusic = { tab = Tab.Music })

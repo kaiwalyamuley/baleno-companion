@@ -117,12 +117,20 @@ class TrackingService : Service(), TripTracker.Alerts {
     }
 
     private var screenOffAt = 0L
+    private var tracker: TripTracker? = null
 
     /** Screen back on after a long "off" = ignition on for head units that sleep instead of rebooting. */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> screenOffAt = SystemClock.elapsedRealtime()
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOffAt = SystemClock.elapsedRealtime()
+                    // Screen off ≈ ignition off: remember where the car is parked.
+                    val h = Gps.health.value
+                    val lat = h.lat
+                    val lon = h.lon
+                    if (lat != null && lon != null) tracker?.saveParking(lat, lon)
+                }
                 Intent.ACTION_SCREEN_ON -> {
                     val off = screenOffAt
                     screenOffAt = 0L
@@ -190,7 +198,8 @@ class TrackingService : Service(), TripTracker.Alerts {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 
-        val tracker = TripTracker(BalenoApp.repo, this)
+        val tracker = TripTracker(BalenoApp.repo, this, applicationContext, scope)
+        this.tracker = tracker
         scope.launch {
             runCatching { tracker.recover() }.onFailure { Log.e(TAG, "recover failed", it) }
             for (event in events) {
@@ -304,6 +313,15 @@ class TrackingService : Service(), TripTracker.Alerts {
 
     override fun overspeed(limitKmh: Int) {
         tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
+    }
+
+    override fun harsh(braking: Boolean) {
+        // Short, soft double blip: noticeable but not alarming.
+        tone?.startTone(ToneGenerator.TONE_PROP_PROMPT, 180)
+    }
+
+    override fun roadAlert(camera: Boolean) {
+        tone?.startTone(if (camera) ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD else ToneGenerator.TONE_PROP_ACK, if (camera) 500 else 250)
     }
 
     override fun breakReminder(minutes: Int) {

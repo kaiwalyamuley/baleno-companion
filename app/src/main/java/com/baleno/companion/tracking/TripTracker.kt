@@ -1,7 +1,10 @@
 package com.baleno.companion.tracking
 
+import android.content.Context
 import android.location.Location
 import com.baleno.companion.data.Repository
+import kotlinx.coroutines.CoroutineScope
+import kotlin.math.roundToInt
 import com.baleno.companion.data.TrackPoint
 import com.baleno.companion.data.Trip
 
@@ -12,12 +15,22 @@ import com.baleno.companion.data.Trip
  * - It ends after 5 minutes standing still, or 5 minutes with no GPS fix (parked in a basement).
  * - Harsh braking / acceleration come from the change in GPS speed between fixes.
  */
-class TripTracker(private val repo: Repository, private val alerts: Alerts) {
+class TripTracker(
+    private val repo: Repository,
+    private val alerts: Alerts,
+    private val context: Context,
+    private val scope: CoroutineScope,
+) {
 
     interface Alerts {
         fun overspeed(limitKmh: Int)
         fun breakReminder(minutes: Int)
+        fun harsh(braking: Boolean)
+        fun roadAlert(camera: Boolean)
     }
+
+    private var roadText: String? = null
+    private var roadUntil = 0L
 
     private var trip: Trip? = null
     private var lastFix: Location? = null
@@ -84,10 +97,13 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
                 }
                 if (dtS in 0.5..3.0 && wall - lastHarshWall > HARSH_COOLDOWN_MS) {
                     val accel = (speedMs - lastSpeedMs) / dtS
+                    val harshOn = repo.prefs.current.harshAlerts
                     if (accel <= -HARSH_BRAKE_MS2) {
                         t = t.copy(harshBrakes = t.harshBrakes + 1); lastHarshWall = wall
+                        if (harshOn) alerts.harsh(braking = true)
                     } else if (accel >= HARSH_ACCEL_MS2) {
                         t = t.copy(harshAccels = t.harshAccels + 1); lastHarshWall = wall
+                        if (harshOn) alerts.harsh(braking = false)
                     }
                 }
             }
@@ -118,6 +134,18 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
         lastSpeedMs = speedMs
         lastFixWall = wall
         if (loc.hasBearing() && kmh > 5) lastBearing = loc.bearing
+
+        val s = repo.prefs.current
+        SpeedVolume.onSpeed(context, kmh, s.speedVolume)
+        if (s.roadAlerts) {
+            RoadAlerts.maybeFetch(scope, loc)
+            RoadAlerts.check(loc, lastBearing, kmh)?.let { (poi, d) ->
+                val metres = ((d / 10f).roundToInt() * 10).coerceAtLeast(10)
+                roadText = "${poi.kind.label} in $metres m" + (poi.maxSpeed?.let { " · limit $it" } ?: "")
+                roadUntil = wall + ROAD_ALERT_SHOW_MS
+                alerts.roadAlert(camera = poi.kind == RoadAlerts.Kind.CAMERA)
+            }
+        }
         publish(kmh, fix = true)
     }
 
@@ -135,6 +163,7 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
     /** User stopped logging: close the current trip cleanly. */
     suspend fun finish() {
         if (trip != null) endTrip(System.currentTimeMillis())
+        SpeedVolume.restore(context)
         Live.status.value = LiveStatus(tracking = false)
     }
 
@@ -186,6 +215,12 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
         val done = t.copy(endTime = endTime)
         if (done.distanceM < MIN_TRIP_M) repo.db.trips().delete(done.id) else repo.db.trips().update(done)
         flushMeters()
+        lastFix?.let { saveParking(it.latitude, it.longitude) }
+    }
+
+    /** Remember where the car stopped, for the "Where I parked" card. */
+    fun saveParking(lat: Double, lon: Double) {
+        repo.prefs.update { it.copy(parkLat = lat, parkLon = lon, parkTime = System.currentTimeMillis()) }
     }
 
     private suspend fun maybeSavePoint(t: Trip, loc: Location, kmh: Double, wall: Long) {
@@ -224,11 +259,13 @@ class TripTracker(private val repo: Repository, private val alerts: Alerts) {
             harshAccels = t?.harshAccels ?: 0,
             overspeedEvents = t?.overspeedEvents ?: 0,
             bearing = if (fix) lastBearing else null,
+            roadAlert = if (System.currentTimeMillis() < roadUntil) roadText else null,
         )
     }
 
     companion object {
-        const val MAX_ACCURACY_M = 150f         // worse than this → "no fix" (first fixes are often rough)
+        const val ROAD_ALERT_SHOW_MS = 12_000L
+        const val MAX_ACCURACY_M = 150f        // worse than this → "no fix" (first fixes are often rough)
         const val DISTANCE_ACCURACY_M = 35f     // only count distance from fixes at least this good
         const val STILL_KMH = 1.5
         const val START_KMH = 10.0

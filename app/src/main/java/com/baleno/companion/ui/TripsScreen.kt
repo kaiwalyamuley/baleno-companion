@@ -2,7 +2,9 @@ package com.baleno.companion.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,23 +80,14 @@ fun TripsScreen() {
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            val week = trips.filter { it.startTime >= now - 7 * 86_400_000L }
-            val weekKm = week.sumOf { it.distanceKm }
-            Panel(Modifier.fillMaxWidth()) {
-                Text("Last 7 days", style = MaterialTheme.typography.titleMedium)
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Stat("Trips", week.size.toString(), Modifier.weight(1f))
-                    Stat("Distance", Fmt.km(weekKm * 1000), Modifier.weight(1f))
-                    Stat("Fuel cost", Fmt.money(weekKm / kmpl * settings.fuelPricePerL), Modifier.weight(1f))
-                }
-            }
+            TripReport(trips, kmpl, settings.fuelPricePerL, now)
             Spacer(Modifier.height(12.dp))
             if (trips.isEmpty()) {
                 Text("No trips yet. Just drive and they'll appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(trips, key = { it.id }) { trip ->
-                    TripRow(trip, selected = trip.id == selectedId, now = now) { selectedId = trip.id }
+                    TripRow(trip, selected = trip.id == selectedId, now = now, cost = trip.distanceKm / kmpl * settings.fuelPricePerL) { selectedId = trip.id }
                 }
             }
         }
@@ -125,7 +118,7 @@ fun TripsScreen() {
 }
 
 @Composable
-private fun TripRow(trip: Trip, selected: Boolean, now: Long, onClick: () -> Unit) {
+private fun TripRow(trip: Trip, selected: Boolean, now: Long, cost: Double, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -143,7 +136,7 @@ private fun TripRow(trip: Trip, selected: Boolean, now: Long, onClick: () -> Uni
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "${Fmt.km(trip.distanceM)} · ${Fmt.duration(trip.durationMs(now))}",
+                    "${Fmt.km(trip.distanceM)} · ${Fmt.duration(trip.durationMs(now))} · ${Fmt.money(cost)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -188,6 +181,87 @@ private fun TripDetail(trip: Trip, kmpl: Double, price: Double, now: Long, onDel
             MaterialTheme.colorScheme.primary,
             Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp),
         )
+    }
+}
+
+/** Petrol: ~2.31 kg CO₂ per litre burned. */
+private const val CO2_KG_PER_L = 2.31
+
+/** Weekly / monthly totals with an 8-period bar chart of distance. */
+@Composable
+private fun TripReport(trips: List<Trip>, kmpl: Double, price: Double, now: Long) {
+    var monthly by rememberSaveable { mutableStateOf(false) }
+    val periods = remember(trips, monthly, now / 3_600_000) {
+        // Start of each of the last 8 weeks (Mon) or months, oldest first.
+        (7 downTo 0).map { back ->
+            val c = java.util.Calendar.getInstance().apply {
+                timeInMillis = now
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                if (monthly) {
+                    set(java.util.Calendar.DAY_OF_MONTH, 1); add(java.util.Calendar.MONTH, -back)
+                } else {
+                    firstDayOfWeek = java.util.Calendar.MONDAY
+                    set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
+                    if (timeInMillis > now) add(java.util.Calendar.WEEK_OF_YEAR, -1)
+                    add(java.util.Calendar.WEEK_OF_YEAR, -back)
+                }
+            }
+            val start = c.timeInMillis
+            c.add(if (monthly) java.util.Calendar.MONTH else java.util.Calendar.WEEK_OF_YEAR, 1)
+            val label = java.text.SimpleDateFormat(if (monthly) "MMM" else "d MMM", java.util.Locale.getDefault()).format(start)
+            Triple(label, start, c.timeInMillis)
+        }
+    }
+    val kmPer = periods.map { (_, s, e) -> trips.filter { it.startTime in s until e }.sumOf { it.distanceKm } }
+    val current = periods.last()
+    val cur = trips.filter { it.startTime in current.second until current.third }
+    val km = cur.sumOf { it.distanceKm }
+    val litres = km / kmpl
+    Panel(Modifier.fillMaxWidth(), padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (monthly) "This month" else "This week", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            listOf(false to "Week", true to "Month").forEach { (m, label) ->
+                val on = monthly == m
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (on) com.baleno.companion.ui.theme.OnAccent else com.baleno.companion.ui.theme.LocalPalette.current.text,
+                    modifier = Modifier.padding(start = 6.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(if (on) Modifier.background(com.baleno.companion.ui.theme.AccentBrush) else Modifier.background(com.baleno.companion.ui.theme.LocalPalette.current.chip))
+                        .clickable { monthly = m }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Stat("Trips", cur.size.toString(), Modifier.weight(1f))
+            Stat("Distance", Fmt.km(km * 1000), Modifier.weight(1f))
+            Stat("Fuel cost", Fmt.money(litres * price), Modifier.weight(1f))
+            Stat("CO₂", "${Fmt.num(litres * CO2_KG_PER_L)} kg", Modifier.weight(1f))
+        }
+        val accent = MaterialTheme.colorScheme.primary
+        val track = com.baleno.companion.ui.theme.LocalPalette.current.track
+        val maxKm = (kmPer.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+        Row(Modifier.fillMaxWidth().height(84.dp).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            periods.forEachIndexed { i, (label, _, _) ->
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                        val f = (kmPer[i] / maxKm).toFloat()
+                        drawRoundRect(track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f))
+                        val h = size.height * f
+                        drawRoundRect(
+                            if (i == periods.lastIndex) accent else accent.copy(alpha = 0.55f),
+                            topLeft = Offset(0f, size.height - h),
+                            size = androidx.compose.ui.geometry.Size(size.width, h),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f),
+                        )
+                    }
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
     }
 }
 

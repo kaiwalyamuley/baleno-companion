@@ -128,6 +128,7 @@ fun HomeScreen(onOpenMap: () -> Unit) {
 
         // ── Navigation, service ──
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            RoadAlertBanner(Live.status.collectAsState().value.roadAlert)
             NavigationBoard(onOpenMap, Modifier.fillMaxWidth().weight(1f).entrance(4))
             ServiceMini(items, odo, now, Modifier.fillMaxWidth().entrance(5))
         }
@@ -153,6 +154,7 @@ private fun ClockBoard(now: Long, online: Boolean, modifier: Modifier) {
                     Spacer(Modifier.width(6.dp))
                     Text(if (online) "ONLINE" else "OFFLINE", style = MaterialTheme.typography.labelMedium, color = if (online) Good else Bad, letterSpacing = 1.sp)
                 }
+                WeatherChip(Modifier.padding(top = 4.dp))
             }
         }
     }

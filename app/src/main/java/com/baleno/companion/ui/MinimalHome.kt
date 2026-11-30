@@ -56,6 +56,7 @@ import com.baleno.companion.data.due
 import com.baleno.companion.media.NowPlaying
 import com.baleno.companion.tracking.Gps
 import com.baleno.companion.tracking.Live
+import com.baleno.companion.tracking.driveScore
 import com.baleno.companion.ui.theme.AccentBrush
 import com.baleno.companion.ui.theme.Bad
 import com.baleno.companion.ui.theme.LocalPalette
@@ -91,6 +92,13 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
+    // True after ~60 s standing still with a fix during a trip (likely parking, not a signal).
+    var stoppedLong by remember { mutableStateOf(false) }
+    val stopped = live.tripId != null && live.gpsFix && live.speedKmh < 2
+    LaunchedEffect(stopped) {
+        stoppedLong = false
+        if (stopped) { kotlinx.coroutines.delay(60_000); stoppedLong = true }
+    }
     val todayKm = trips.filter { it.startTime >= dayStart }.sumOf { it.distanceKm }
     val urgent = items.map { it to it.due(odo, now) }
         .filter { it.second.level == DueLevel.OVERDUE || it.second.level == DueLevel.SOON }
@@ -122,6 +130,10 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
                 if (live.tripId != null) "On trip · ${Fmt.km(live.tripDistanceM)}" else "Today · ${Fmt.num(todayKm)} km",
                 style = MaterialTheme.typography.labelLarge, color = Muted,
             )
+            if (live.tripId != null && live.tripDistanceM > 500) {
+                Spacer(Modifier.height(6.dp))
+                ScoreChip(live.driveScore)
+            }
         }
 
         // ── Time, music, shortcuts ──
@@ -137,8 +149,18 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
                     fontFamily = Rajdhani, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.sp,
                     color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(4.dp))
+                WeatherChip()
             }
 
+            RoadAlertBanner(live.roadAlert)
+
+            // Stopped for a minute during a trip: offer the parking QR for your phone.
+            val gpsLat = gps.lat
+            val gpsLon = gps.lon
+            if (stoppedLong && gpsLat != null && gpsLon != null) {
+                ParkingCard(gpsLat, gpsLon, "Parking here?", Modifier.fillMaxWidth(), qr = 76.dp)
+            } else
             // Only when something needs attention
             urgent?.let { (item, due) ->
                 Row(
