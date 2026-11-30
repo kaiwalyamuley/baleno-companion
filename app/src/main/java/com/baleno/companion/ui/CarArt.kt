@@ -32,9 +32,16 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -261,12 +268,24 @@ fun CarHero(
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(0.62f).align(Alignment.CenterEnd)) {
                 if (photo != null) {
-                    Image(photo, contentDescription = "Your car", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.horizontalGradient(listOf(palette.glassBottom.copy(alpha = 1f), Color.Transparent), endX = 220f)
+                    // Your photo on the moving road: the photo's own wheels spin and the edges
+                    // fade into the board so the photo's background blends in.
+                    Canvas(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    ) {
+                        drawRoad(road, speed, palette.dark)
+                        drawPhotoCar(photo, wheel, if (speed >= 0.5f) bob.dp.toPx() * 0.6f else 0f)
+                        // Soft vignette mask (left/right/top fade).
+                        drawRect(
+                            Brush.horizontalGradient(0f to Color.Transparent, 0.14f to Color.Black, 0.88f to Color.Black, 1f to Color.Transparent),
+                            blendMode = BlendMode.DstIn,
                         )
-                    )
+                        drawRect(
+                            Brush.verticalGradient(0f to Color.Transparent, 0.18f to Color.Black, 1f to Color.Black),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
                 } else {
                     Canvas(Modifier.fillMaxSize()) { drawRoad(road, speed, palette.dark) }
                     CarIllustration(
@@ -285,6 +304,38 @@ fun CarHero(
                 Text(greeting.uppercase(), style = MaterialTheme.typography.labelMedium, color = Muted, letterSpacing = 2.sp)
                 Text("BALENO", fontFamily = Orbitron, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 6.sp, color = palette.text)
                 Text(Fmt.kmValue(odoKm), style = MaterialTheme.typography.labelLarge, color = Muted)
+            }
+        }
+    }
+}
+
+/**
+ * Wheel centres and radius as fractions of the photo, for a side-profile shot facing right
+ * (matches the standard Baleno press-style side view; most side photos are close to this).
+ */
+private val PHOTO_WHEELS = listOf(Offset(0.208f, 0.777f), Offset(0.787f, 0.777f))
+private const val PHOTO_WHEEL_R = 0.071f
+
+/** Draws the photo sitting on the road, then re-draws each wheel disc rotated by [wheelAngle]. */
+private fun DrawScope.drawPhotoCar(photo: ImageBitmap, wheelAngle: Float, lift: Float) {
+    val iw = photo.width.toFloat()
+    val ih = photo.height.toFloat()
+    val s = min(size.width * 0.98f / iw, size.height * 0.98f / ih)
+    val dw = iw * s
+    val dh = ih * s
+    val left = (size.width - dw) / 2f
+    val top = size.height - dh + lift
+    val dstOffset = IntOffset(left.roundToInt(), top.roundToInt())
+    val dstSize = IntSize(dw.roundToInt(), dh.roundToInt())
+    drawImage(photo, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.Medium)
+    if (wheelAngle == 0f) return
+    val r = PHOTO_WHEEL_R * dw
+    for (w in PHOTO_WHEELS) {
+        val c = Offset(dstOffset.x + w.x * dw, dstOffset.y + w.y * dh)
+        val disc = Path().apply { addOval(Rect(c, r)) }
+        clipPath(disc) {
+            rotate(wheelAngle, pivot = c) {
+                drawImage(photo, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.Medium)
             }
         }
     }
