@@ -8,7 +8,8 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [Trip::class, TrackPoint::class, MaintenanceItem::class, FuelEntry::class],
     version = 1,
-    exportSchema = true,
+    // Two editions build in parallel and would race on the same schema JSON file.
+    exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun trips(): TripDao
