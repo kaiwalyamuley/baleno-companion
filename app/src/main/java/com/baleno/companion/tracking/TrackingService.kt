@@ -245,7 +245,8 @@ class TrackingService : Service(), TripTracker.Alerts {
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             if (p !in providers) continue
             try {
-                val interval = if (p == LocationManager.GPS_PROVIDER) 1_000L else 10_000L
+                // 0 = every fix the GPS chip produces (1–10 per second depending on the unit).
+                val interval = if (p == LocationManager.GPS_PROVIDER) 0L else 10_000L
                 lm.requestLocationUpdates(p, interval, 0f, listener, Looper.getMainLooper())
                 ok = true
             } catch (e: Exception) {

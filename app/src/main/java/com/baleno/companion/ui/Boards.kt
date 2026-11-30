@@ -82,6 +82,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -228,7 +232,10 @@ internal fun VolumeRow(am: AudioManager, tick: Long) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         ControlButton(Icons.AutoMirrored.Filled.VolumeDown, small = true) { change(AudioManager.ADJUST_LOWER) }
         Spacer(Modifier.width(8.dp))
-        GradientProgress(vol.toFloat() / max, AccentBrush, Modifier.weight(1f))
+        VolumeSlider(vol, max, Modifier.weight(1f)) { v ->
+            runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0) }
+            vol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        }
         Spacer(Modifier.width(8.dp))
         Text(
             vol.toString().padStart(2, '0'),
@@ -236,6 +243,44 @@ internal fun VolumeRow(am: AudioManager, tick: Long) {
             modifier = Modifier.width(26.dp),
         )
         ControlButton(Icons.AutoMirrored.Filled.VolumeUp, small = true) { change(AudioManager.ADJUST_RAISE) }
+    }
+}
+
+/** Drag or tap anywhere on the bar to set the volume. Big touch target for driving. */
+@Composable
+internal fun VolumeSlider(value: Int, max: Int, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
+    val p = LocalPalette.current
+    var width by remember { mutableStateOf(1f) }
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val frac = (dragging ?: (value.toFloat() / max)).coerceIn(0f, 1f)
+    fun set(x: Float) {
+        val f = (x / width).coerceIn(0f, 1f)
+        dragging = f
+        onChange((f * max).roundToInt())
+    }
+    Canvas(
+        modifier
+            .height(40.dp)
+            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(max) { detectTapGestures { set(it.x); dragging = null } }
+            .pointerInput(max) {
+                detectHorizontalDragGestures(
+                    onDragStart = { set(it.x) },
+                    onDragEnd = { dragging = null },
+                    onDragCancel = { dragging = null },
+                ) { change, _ -> set(change.position.x) }
+            }
+    ) {
+        val h = 8.dp.toPx()
+        val y = size.height / 2
+        val r = androidx.compose.ui.geometry.CornerRadius(h / 2)
+        drawRoundRect(p.track, Offset(0f, y - h / 2), Size(size.width, h), r)
+        val fillW = (size.width * frac).coerceAtLeast(h)
+        drawRoundRect(Brush.horizontalGradient(listOf(Accent, Accent2), endX = size.width), Offset(0f, y - h / 2), Size(fillW, h), r)
+        val thumb = Offset((size.width * frac).coerceIn(11.dp.toPx(), size.width - 11.dp.toPx()), y)
+        drawCircle(Accent.copy(alpha = 0.25f), 16.dp.toPx(), thumb)
+        drawCircle(Color.White, 10.dp.toPx(), thumb)
+        drawCircle(Accent, 10.dp.toPx(), thumb, style = Stroke(2.dp.toPx()))
     }
 }
 

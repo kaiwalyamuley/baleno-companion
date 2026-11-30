@@ -61,7 +61,8 @@ fun Speedometer(
     minimal: Boolean = false,
 ) {
     val target = if (hasFix) speedKmh.toFloat().coerceIn(0f, MAX_KMH) else 0f
-    val speed by animateFloatAsState(target, spring(dampingRatio = 0.85f, stiffness = 50f), label = "speed")
+    // Quick, overshoot-free spring: the arc catches up in ~0.3 s instead of ~1.5 s.
+    val speed by animateFloatAsState(target, spring(dampingRatio = 1f, stiffness = 380f), label = "speed")
 
     val intro = remember { Animatable(0f) }
     LaunchedEffect(Unit) { intro.animateTo(1f, tween(1600, easing = FastOutSlowInEasing)) }
@@ -139,7 +140,8 @@ fun Speedometer(
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                if (hasFix) speed.roundToInt().toString() else "--",
+                // The number shows the latest GPS speed immediately; only the arc animates.
+                if (hasFix) target.roundToInt().toString() else "--",
                 fontSize = if (minimal) 96.sp else 62.sp,
                 fontFamily = Orbitron,
                 fontWeight = if (minimal) FontWeight.Normal else FontWeight.Medium,

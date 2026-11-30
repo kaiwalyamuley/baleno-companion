@@ -31,6 +31,9 @@ class TripTracker(
 
     private var roadText: String? = null
     private var roadUntil = 0L
+    private var lastRoadCheckWall = 0L
+    private var refNanos = 0L
+    private var refSpeedMs = 0.0
 
     private var trip: Trip? = null
     private var lastFix: Location? = null
@@ -95,8 +98,18 @@ class TripTracker(
                         unflushedMeters += d
                     }
                 }
-                if (dtS in 0.5..3.0 && wall - lastHarshWall > HARSH_COOLDOWN_MS) {
-                    val accel = (speedMs - lastSpeedMs) / dtS
+                // Measure acceleration over ~1 s, whatever the GPS rate (1–10 fixes per second).
+                val refAge = (loc.elapsedRealtimeNanos - refNanos) / 1e9
+                var accelWindowS = 0.0
+                var refSpeedUsed = 0.0
+                if (refNanos == 0L || refAge > 3.0 || refAge < 0) {
+                    refNanos = loc.elapsedRealtimeNanos; refSpeedMs = speedMs
+                } else if (refAge >= 1.0) {
+                    accelWindowS = refAge; refSpeedUsed = refSpeedMs
+                    refNanos = loc.elapsedRealtimeNanos; refSpeedMs = speedMs
+                }
+                if (accelWindowS > 0 && wall - lastHarshWall > HARSH_COOLDOWN_MS) {
+                    val accel = (speedMs - refSpeedUsed) / accelWindowS
                     val harshOn = repo.prefs.current.harshAlerts
                     if (accel <= -HARSH_BRAKE_MS2) {
                         t = t.copy(harshBrakes = t.harshBrakes + 1); lastHarshWall = wall
@@ -137,7 +150,8 @@ class TripTracker(
 
         val s = repo.prefs.current
         SpeedVolume.onSpeed(context, kmh, s.speedVolume)
-        if (s.roadAlerts) {
+        if (s.roadAlerts && wall - lastRoadCheckWall >= 1_000) {
+            lastRoadCheckWall = wall
             RoadAlerts.maybeFetch(scope, loc)
             RoadAlerts.check(loc, lastBearing, kmh)?.let { (poi, d) ->
                 val metres = ((d / 10f).roundToInt() * 10).coerceAtLeast(10)

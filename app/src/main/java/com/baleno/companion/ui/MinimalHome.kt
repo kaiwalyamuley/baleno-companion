@@ -100,9 +100,6 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
         if (stopped) { kotlinx.coroutines.delay(60_000); stoppedLong = true }
     }
     val todayKm = trips.filter { it.startTime >= dayStart }.sumOf { it.distanceKm }
-    val urgent = items.map { it to it.due(odo, now) }
-        .filter { it.second.level == DueLevel.OVERDUE || it.second.level == DueLevel.SOON }
-        .minByOrNull { it.second.level.rank }
 
     Row(Modifier.fillMaxSize()) {
         // ── Speed ──
@@ -161,28 +158,45 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
             if (stoppedLong && gpsLat != null && gpsLon != null) {
                 ParkingCard(gpsLat, gpsLon, "Parking here?", Modifier.fillMaxWidth(), qr = 76.dp)
             } else
-            // Only when something needs attention
-            urgent?.let { (item, due) ->
-                Row(
-                    Modifier.clip(RoundedCornerShape(12.dp))
-                        .background((if (due.level == DueLevel.OVERDUE) Bad else Warn).copy(alpha = 0.14f))
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (due.level == DueLevel.OVERDUE) Bad else Warn))
-                    Spacer(Modifier.width(8.dp))
-                    Text("${item.name}: ${due.text}", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Glance tiles: odometer, today / this trip, next service (turns amber when due)
+            Row(Modifier.fillMaxWidth().entrance(2), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlanceTile("ODOMETER", "${Fmt.num(odo, 0)}", "km", Modifier.weight(1f))
+                if (live.tripId != null) {
+                    GlanceTile("THIS TRIP", Fmt.num(live.tripDistanceM / 1000.0), "km", Modifier.weight(1f))
+                } else {
+                    GlanceTile("TODAY", Fmt.num(todayKm), "km", Modifier.weight(1f))
                 }
+                val next = remember(items, odo, now / 60_000) {
+                    items.map { it to it.due(odo, now) }.filter { it.second.level != DueLevel.UNKNOWN }
+                        .minByOrNull { (_, d) -> minOf(d.daysLeft?.toDouble() ?: 1e9, (d.kmLeft ?: 1e9) / 40.0) }
+                }
+                GlanceTile(
+                    "NEXT SERVICE",
+                    next?.second?.let { d ->
+                        val days = d.daysLeft
+                        val km = d.kmLeft
+                        when {
+                            days != null && (km == null || days * 40 < km) -> if (days < 0) "${-days}d late" else "${days}d"
+                            km != null -> if (km < 0) "${Fmt.num(-km, 0)} late" else "${Fmt.num(km, 0)} km"
+                            else -> "—"
+                        }
+                    } ?: "—",
+                    next?.first?.name ?: "Set in Service tab",
+                    Modifier.weight(1.3f),
+                    warn = next?.second?.level == DueLevel.OVERDUE || next?.second?.level == DueLevel.SOON,
+                )
             }
 
-            // Slim now playing
-            Row(
+            // Now playing with progress and volume slider
+            Column(
                 Modifier.fillMaxWidth().entrance(2)
                     .clip(RoundedCornerShape(20.dp))
                     .background(GlassFill)
                     .border(1.dp, GlassBorder, RoundedCornerShape(20.dp))
-                    .pressable(onOpenMusic)
-                    .padding(10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+            Row(
+                Modifier.fillMaxWidth().pressable(onOpenMusic),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ArtBox(music.track?.art, music.playing, Modifier.size(56.dp))
@@ -202,6 +216,12 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 ControlButton(Icons.Filled.SkipNext) { next(context) }
             }
+                music.track?.let { t ->
+                    Spacer(Modifier.height(6.dp))
+                    TrackProgress(t)
+                }
+                VolumeRow(music.am, music.now)
+            }
 
             // Four shortcuts
             Row(Modifier.fillMaxWidth().entrance(3), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -214,6 +234,24 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
     }
 
     if (showGpsHelp) GpsHelpDialog(onDismiss = { showGpsHelp = false })
+}
+
+@Composable
+private fun GlanceTile(label: String, value: String, unit: String, modifier: Modifier, warn: Boolean = false) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(GlassFill)
+            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Muted, letterSpacing = 1.sp, maxLines = 1)
+        Text(
+            value, fontFamily = com.baleno.companion.ui.theme.Orbitron, fontWeight = FontWeight.Medium, fontSize = 22.sp,
+            color = if (warn) Warn else LocalPalette.current.text, maxLines = 1,
+        )
+        Text(unit, style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
