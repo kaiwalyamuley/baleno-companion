@@ -80,6 +80,22 @@ fun Speedometer(
             val c = Offset(size.width / 2f, size.height / 2f)
             val r = arcSize.width / 2f
 
+            // Minimal style: frosted glass disc inside the arc, catching light top-left.
+            if (minimal) {
+                val discR = r - stroke * 2.4f
+                val from = c - Offset(discR, discR)
+                val to = c + Offset(discR, discR)
+                drawCircle(Brush.linearGradient(listOf(palette.glassTop, palette.glassBottom), start = from, end = to), discR, c)
+                drawCircle(
+                    Brush.linearGradient(listOf(Color.White.copy(alpha = if (palette.dark) 0.08f else 0.35f), Color.Transparent), start = from, end = c),
+                    discR, c,
+                )
+                drawCircle(
+                    Brush.linearGradient(listOf(palette.borderTop, Color.Transparent, Accent.copy(alpha = 0.35f)), start = from, end = to),
+                    discR, c, style = Stroke(1.5f * density),
+                )
+            }
+
             // Track
             drawArc(palette.track, START_DEG, SWEEP_DEG, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
 

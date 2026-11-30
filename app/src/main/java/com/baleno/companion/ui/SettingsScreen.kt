@@ -99,6 +99,26 @@ fun SettingsScreen() {
         ) {
             Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
                 SectionTitle("Appearance")
+                Text("Clock", color = Muted, style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("modern" to "Modern", "flip" to "Flip").forEach { (style, label) ->
+                        val selected = s.clockStyle == style
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .pressable { repo.prefs.update { it.copy(clockStyle = style) } }
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .then(
+                                    if (selected) Modifier.background(com.baleno.companion.ui.theme.AccentBrush)
+                                    else Modifier.background(com.baleno.companion.ui.theme.LocalPalette.current.chip)
+                                )
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else com.baleno.companion.ui.theme.LocalPalette.current.text)
+                        }
+                    }
+                }
                 Text("Home dashboard", color = Muted, style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("minimal" to "Minimal", "detailed" to "Detailed").forEach { (style, label) ->

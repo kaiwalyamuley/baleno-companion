@@ -35,6 +35,8 @@ data class Settings(
     val recentMusic: String = "",
     /** Come back to the dashboard a few seconds after starting music in another app. */
     val musicReturn: Boolean = true,
+    /** "modern" (rolling digits) or "flip" (split-flap). */
+    val clockStyle: String = "modern",
 )
 
 class Prefs(context: Context) {
@@ -74,6 +76,7 @@ class Prefs(context: Context) {
             musicApp = sp.getString("musicApp", d.musicApp) ?: "",
             recentMusic = sp.getString("recentMusic", d.recentMusic) ?: "",
             musicReturn = sp.getBoolean("musicReturn", d.musicReturn),
+            clockStyle = sp.getString("clockStyle", d.clockStyle) ?: d.clockStyle,
         )
     }
 
@@ -101,6 +104,7 @@ class Prefs(context: Context) {
             .putString("musicApp", s.musicApp)
             .putString("recentMusic", s.recentMusic)
             .putBoolean("musicReturn", s.musicReturn)
+            .putString("clockStyle", s.clockStyle)
             .apply()
     }
 

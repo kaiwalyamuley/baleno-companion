@@ -142,7 +142,7 @@ private fun ClockBoard(now: Long, online: Boolean, modifier: Modifier) {
     val day = remember(now / 60_000) { java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(cal.time) }
     Panel(modifier, padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FlipClock(now, digitWidth = 44.dp, digitHeight = 62.dp, fontSize = 36.sp)
+            DashboardClock(now, compact = true)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(day.uppercase(), fontFamily = Rajdhani, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 2.sp, maxLines = 1)

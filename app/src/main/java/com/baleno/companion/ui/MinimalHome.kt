@@ -130,7 +130,7 @@ fun MinimalHome(onOpenMap: () -> Unit, onOpenMusic: () -> Unit) {
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(Modifier.entrance(1)) {
-                FlipClock(now, digitWidth = 58.dp, digitHeight = 82.dp, fontSize = 48.sp)
+                DashboardClock(now, compact = false)
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "${Fmt.date(now).uppercase()}  ·  ${greeting(now, settings.driverName)}",

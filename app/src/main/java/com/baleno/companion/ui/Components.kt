@@ -61,7 +61,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawWithContent
+import com.baleno.companion.ui.theme.Accent
+import com.baleno.companion.ui.theme.Accent2
 import com.baleno.companion.ui.theme.AccentBrush
+import com.baleno.companion.ui.theme.Violet
 import com.baleno.companion.ui.theme.Cyan
 import com.baleno.companion.ui.theme.LocalPalette
 import com.baleno.companion.ui.theme.Muted
@@ -70,16 +74,36 @@ import kotlinx.coroutines.delay
 import java.util.Calendar
 
 private val PanelShape = RoundedCornerShape(24.dp)
+/** Diagonal frosted fill: brighter top-left, clearer bottom-right, so background colour shows through. */
 val GlassFill: Brush
     @Composable get() {
         val p = LocalPalette.current
-        return Brush.verticalGradient(listOf(p.glassTop, p.glassBottom))
+        return Brush.linearGradient(listOf(p.glassTop, p.glassBottom), start = Offset.Zero, end = Offset.Infinite)
     }
+
+/** Light catches the top-left edge and fades into a faint accent tint at the bottom-right. */
 val GlassBorder: Brush
     @Composable get() {
         val p = LocalPalette.current
-        return Brush.verticalGradient(listOf(p.borderTop, p.borderBottom))
+        return Brush.linearGradient(
+            listOf(p.borderTop, p.borderBottom, Accent.copy(alpha = 0.30f)),
+            start = Offset.Zero, end = Offset.Infinite,
+        )
     }
+
+/** Soft diagonal sheen across the top of a glass surface. */
+fun Modifier.glassSheen(alpha: Float = 0.10f): Modifier = this.drawWithContent {
+    drawContent()
+    drawRect(
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = alpha),
+            0.35f to Color.White.copy(alpha = alpha * 0.25f),
+            0.6f to Color.Transparent,
+            start = Offset.Zero,
+            end = Offset(size.width * 0.8f, size.height),
+        )
+    )
+}
 
 /** Frosted-glass card used across the app. */
 @Composable
@@ -89,10 +113,12 @@ fun Panel(
     spacing: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val sheen = if (LocalPalette.current.dark) 0.07f else 0.25f
     Column(
         modifier
             .clip(PanelShape)
             .background(GlassFill)
+            .glassSheen(sheen)
             .border(1.dp, GlassBorder, PanelShape)
             .padding(padding),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(spacing),
@@ -166,20 +192,28 @@ fun GradientProgress(fraction: Float, brush: Brush, modifier: Modifier = Modifie
     }
 }
 
-/** Slowly drifting ambient light behind everything. Only the draw phase re-runs. */
+/**
+ * Glassmorphism backdrop: soft colour orbs drifting on independent slow paths. Radial gradients
+ * look pre-blurred, so frosted panels on top pick up their colour. Only the draw phase re-runs.
+ */
 @Composable
 fun AmbientBackground(accent: Color, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "ambient")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(18_000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
+    val a by t.animateFloat(0f, 1f, infiniteRepeatable(tween(21_000, easing = LinearEasing), RepeatMode.Reverse), label = "orbA")
+    val b by t.animateFloat(0f, 1f, infiniteRepeatable(tween(27_000, easing = LinearEasing), RepeatMode.Reverse), label = "orbB")
+    val c by t.animateFloat(0f, 1f, infiniteRepeatable(tween(33_000, easing = LinearEasing), RepeatMode.Reverse), label = "orbC")
     val palette = LocalPalette.current
     Canvas(modifier.fillMaxSize()) {
         drawRect(palette.bg)
-        val r1 = size.minDimension * 1.1f
-        val c1 = Offset(size.width * (0.12f + 0.22f * p), size.height * (0.15f + 0.3f * p))
-        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.16f * palette.glow), Color.Transparent), center = c1, radius = r1), r1, c1)
-        val r2 = size.minDimension * 0.9f
-        val c2 = Offset(size.width * (0.9f - 0.18f * p), size.height * (0.95f - 0.25f * p))
-        drawCircle(Brush.radialGradient(listOf(Cyan.copy(alpha = 0.10f * palette.glow), Color.Transparent), center = c2, radius = r2), r2, c2)
+        val m = size.minDimension
+        fun orb(color: Color, alpha: Float, x: Float, y: Float, r: Float) {
+            val center = Offset(size.width * x, size.height * y)
+            drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha * palette.glow), Color.Transparent), center = center, radius = r), r, center)
+        }
+        orb(accent, 0.30f, 0.10f + 0.25f * a, 0.15f + 0.35f * b, m * 0.85f)
+        orb(Accent2, 0.20f, 0.55f + 0.20f * c, 0.05f + 0.25f * a, m * 0.65f)
+        orb(Cyan, 0.18f, 0.88f - 0.22f * b, 0.85f - 0.30f * c, m * 0.80f)
+        orb(Violet, 0.16f, 0.35f + 0.30f * c, 0.95f - 0.25f * a, m * 0.70f)
     }
 }
 
