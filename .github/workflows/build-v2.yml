@@ -36,11 +36,21 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
 
+      - name: Work out the version
+        id: ver
+        run: |
+          # major.minor from version.txt (e.g. 2.1); patch = releases already published for it.
+          BASE=$(tr -d '[:space:]' < version.txt 2>/dev/null || echo "2.0")
+          N=$(git ls-remote --tags "https://github.com/${{ github.repository }}" "refs/tags/v$BASE.*" | wc -l)
+          echo "version=$BASE.$N" >> "$GITHUB_OUTPUT"
+          echo "Building v$BASE.$N"
+
       - name: Build v2 APKs
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
           V2_BUILD: ${{ github.run_number }}
+          V2_VERSION: ${{ steps.ver.outputs.version }}
         run: gradle :app:assembleLiteRelease :app:assembleFullRelease :phone:assembleRelease --no-daemon --stacktrace
 
       - name: Name the APKs
@@ -51,7 +61,7 @@ jobs:
           cp app/build/outputs/apk/full/release/app-full-release.apk out/BalenoCompanion-v2-Full.apk
           cp phone/build/outputs/apk/release/phone-release.apk out/BalenoPhoneLink.apk
           rm -f app/release.jks
-          echo "version=2.0.$(( ${{ github.run_number }} - 1 ))" >> "$GITHUB_OUTPUT"
+          echo "version=${{ steps.ver.outputs.version }}" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           ls -la out
 
