@@ -6,6 +6,8 @@ on:
     paths-ignore:
       - "docs/**"
       - "README.md"
+      # Workflow-only changes (e.g. adding "Build v2") don't rebuild v0.1.x.
+      - ".github/**"
   workflow_dispatch:
 
 permissions:

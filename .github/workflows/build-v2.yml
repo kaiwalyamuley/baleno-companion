@@ -1,0 +1,87 @@
+name: Build v2
+
+# Builds Baleno Companion v2 from the baleno-companion-v2 repository and signs it with this
+# repository's key (the same key as v0.1.x), so v2 installs as an update and keeps all data.
+# Run manually. Does not touch the v0.1.x builds or the "latest" release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-v2
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: kaiwalyamuley/baleno-companion-v2
+          ref: main
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Write signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
+
+      - name: Build v2 APKs
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          V2_BUILD: ${{ github.run_number }}
+        run: gradle :app:assembleLiteRelease :app:assembleFullRelease :phone:assembleRelease --no-daemon --stacktrace
+
+      - name: Name the APKs
+        id: names
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/lite/release/app-lite-release.apk out/BalenoCompanion-v2.apk
+          cp app/build/outputs/apk/full/release/app-full-release.apk out/BalenoCompanion-v2-Full.apk
+          cp phone/build/outputs/apk/release/phone-release.apk out/BalenoPhoneLink.apk
+          rm -f app/release.jks
+          echo "version=2.0.$(( ${{ github.run_number }} - 1 ))" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          ls -la out
+
+      - name: Publish v2 release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.names.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Baleno Companion v${{ steps.names.outputs.version }}
+          make_latest: false
+          body: |
+            Baleno Companion v${{ steps.names.outputs.version }} (source: baleno-companion-v2 @ ${{ steps.names.outputs.sha }}).
+
+            - **BalenoCompanion-v2.apk**: head unit, Standard edition. Installs over v0.1.x and keeps your data.
+            - **BalenoCompanion-v2-Full.apk**: head unit, Full edition (song info for every player, Maps turns).
+            - **BalenoPhoneLink.apk**: for your Android phone: shows its notifications on the car screen.
+          files: |
+            out/BalenoCompanion-v2.apk
+            out/BalenoCompanion-v2-Full.apk
+            out/BalenoPhoneLink.apk
+
+      - name: Update the stable v2 download links
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2-latest
+          target_commitish: ${{ github.sha }}
+          name: Baleno Companion v2 (latest build)
+          make_latest: false
+          body: Always the newest v2 build. Currently v${{ steps.names.outputs.version }}.
+          files: |
+            out/BalenoCompanion-v2.apk
+            out/BalenoCompanion-v2-Full.apk
+            out/BalenoPhoneLink.apk
