@@ -107,6 +107,12 @@
   .tag.over { background: rgba(239,83,80,.16); color: var(--bad); }
   .bar { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; margin-top: 6px; }
   .bar > i { display: block; height: 100%; background: var(--mark); }
+  .gauge { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .gauge svg { flex: none; }
+  .gauge .gv { font-size: 30px; font-weight: 800; line-height: 1.1; }
+  .gauge .gl { color: var(--muted); font-size: 14px; }
+  .gauge .est { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .gauge.small .gv { font-size: 22px; }
   .health { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .health .stat .v { display: flex; align-items: center; gap: 8px; }
 
@@ -233,6 +239,7 @@
           </div>
         </div>
       </div>
+      <div class="card" id="carFuel"></div>
       <div class="card">
         <h2>Right now</h2>
         <div class="grid" style="margin-top:8px">
@@ -254,6 +261,7 @@
 
     <!-- Fuel -->
     <section id="tab-fuel" class="hidden">
+      <div class="card" id="fuelGaugeCard"></div>
       <div class="card">
         <h2>Add a fill-up</h2>
         <p class="desc">Log it at the pump; it reaches the head unit's fuel log at its next sync (within about 10 minutes of it being online).</p>
@@ -580,7 +588,34 @@ function renderDashboard() {
   const next = svc.find((r) => r.over || r.soon) || svc[0];
   $("healthFuel").innerHTML = `
     ${next ? `<div class="list-item"><div class="main"><div class="s">Next service</div><div class="t">${esc(next.m.name)}</div></div><div class="r">${esc(next.text)}</div></div>` : ""}
-    <div class="list-item"><div class="main"><div class="s">Fuel range</div><div class="t">${status?.range_km != null ? km(status.range_km) : "Log a full-tank fill to estimate"}</div></div></div>`;
+    <div style="margin-top:10px">${fuelGauge(true)}</div>`;
+}
+
+// ── Fuel gauge (estimated from fill-ups: last full tank + top-ups − distance at your average km/l) ──
+function fuelGauge(small) {
+  const s = status;
+  if (!s || s.fuel_l == null || !s.tank_l) {
+    return `<div class="gauge${small ? " small" : ""}"><div><div class="gl">Fuel</div><div class="${small ? "" : "gv"}" style="${small ? "font-weight:600" : "font-size:18px"}">Log a full-tank fill to start the gauge</div>
+      <div class="est">On the head unit (Car → Fuel) or in the Fuel tab here.</div></div></div>`;
+  }
+  const pct = Math.max(0, Math.min(1, s.fuel_l / s.tank_l));
+  const level = pct < 0.12 ? ["var(--bad)", "Low fuel"] : pct < 0.25 ? ["var(--warn)", "Getting low"] : ["var(--mark)", ""];
+  const W = small ? 120 : 170, r = W / 2 - 12, cx = W / 2, cy = W / 2, H = W / 2 + 14;
+  const a = Math.PI * (1 - pct), ex = cx + r * Math.cos(a), ey = cy - r * Math.sin(a);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => { const ta = Math.PI * (1 - t); return `<line x1="${cx + (r - 9) * Math.cos(ta)}" y1="${cy - (r - 9) * Math.sin(ta)}" x2="${cx + (r - 15) * Math.cos(ta)}" y2="${cy - (r - 15) * Math.sin(ta)}" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/>`; }).join("");
+  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Fuel ${Math.round(pct * 100)} percent">
+    <path d="M${cx - r},${cy} A${r},${r} 0 0 1 ${cx + r},${cy}" fill="none" stroke="var(--panel2)" stroke-width="12" stroke-linecap="round"/>
+    ${pct > 0.005 ? `<path d="M${cx - r},${cy} A${r},${r} 0 0 1 ${ex},${ey}" fill="none" stroke="${level[0]}" stroke-width="12" stroke-linecap="round"/>` : ""}
+    ${ticks}
+    <text x="${cx - r}" y="${cy + 14}" text-anchor="middle" fill="var(--muted)" font-size="11">E</text>
+    <text x="${cx + r}" y="${cy + 14}" text-anchor="middle" fill="var(--muted)" font-size="11">F</text>
+    <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="var(--text)" font-size="${small ? 18 : 24}" font-weight="800">${Math.round(pct * 100)}%</text></svg>`;
+  return `<div class="gauge${small ? " small" : ""}">${svg}<div>
+    <div class="gl">Fuel${level[1] ? ` · <b style="color:var(--text)">${level[1]}</b>` : ""}</div>
+    <div class="gv">≈ ${s.fuel_l.toFixed(1)} L <span class="gl">of ${Math.round(s.tank_l)} L</span></div>
+    <div class="gl">${s.range_km != null ? "about " + km(s.range_km) + " to empty" : ""}</div>
+    ${small ? "" : `<div class="est">Estimated from your fill-ups and distance driven, not read from the tank. Log every fill (tick "full tank" when you fill up) to keep it accurate.</div>`}
+  </div></div>`;
 }
 
 // ── Live car ──
@@ -611,6 +646,7 @@ function renderStatus() {
   $("weather").textContent = s.weather || "—";
   $("playing").textContent = moving && s.now_playing ? s.now_playing : "—";
   $("parked").textContent = s.park_time ? ago(s.park_time) : "—";
+  $("carFuel").innerHTML = `<h2>Fuel</h2>` + fuelGauge(false);
   if (!map || $("tab-car").classList.contains("hidden")) return;
 
   const carPos = s.lat != null && s.lon != null ? [s.lat, s.lon] : null;
@@ -703,6 +739,7 @@ function renderFuel() {
   const yearAgo = Date.now() - 365 * 86400e3, year = fuel.filter((f) => new Date(f.time) > yearAgo);
   const spent = sum(year, (f) => f.litres * f.price_per_l), litresY = sum(year, (f) => f.litres);
   const best = eco.legs.length ? Math.max(...eco.legs.map((l) => l.kmpl)) : null;
+  $("fuelGaugeCard").innerHTML = `<h2>Fuel in the tank</h2>` + fuelGauge(false);
   $("fuelKpis").innerHTML = [
     [eco.avg ? eco.avg.toFixed(1) + " km/l" : "—", "Average mileage"],
     [best ? best.toFixed(1) + " km/l" : "—", "Best tank"],
