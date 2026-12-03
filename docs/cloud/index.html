@@ -95,6 +95,7 @@
   #tripMap { flex: 1; }
   .sheet .info { padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); }
   .leaflet-container { background: #0e1319; }
+  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.85) saturate(.6); }
   .car-icon { filter: drop-shadow(0 0 6px rgba(79,195,247,.8)); }
   .empty { text-align: center; color: var(--muted); padding: 26px 10px; }
 </style>
@@ -231,8 +232,9 @@ const ago = (iso) => {
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 const scoreColor = (s) => s >= 80 ? "var(--good)" : s >= 60 ? "var(--warn)" : "var(--bad)";
 const speedColor = (k) => k >= 100 ? "#ef5350" : k >= 80 ? "#f5a524" : k >= 40 ? "#4fc3f7" : "#3ccf91";
-const tiles = () => L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-  { maxZoom: 19, attribution: "© OpenStreetMap · © CARTO" });
+// OpenStreetMap tiles (no key needed), darkened with a CSS filter to match the app.
+const tiles = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { maxZoom: 19, attribution: "© OpenStreetMap contributors" });
 
 // ── Auth ──
 let user = null, started = false;
