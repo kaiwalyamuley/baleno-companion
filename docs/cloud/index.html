@@ -235,17 +235,19 @@ const tiles = () => L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/
   { maxZoom: 19, attribution: "© OpenStreetMap · © CARTO" });
 
 // ── Auth ──
-let user = null;
+let user = null, started = false;
 async function boot() {
   const { data } = await sb.auth.getSession();
   user = data.session?.user ?? null;
   $("loginView").classList.toggle("hidden", !!user);
   $("appView").classList.toggle("hidden", !user);
-  if (user) start();
+  if (user && !started) { started = true; start(); }
 }
-sb.auth.onAuthStateChange((ev, session) => {
-  const was = !!user; user = session?.user ?? null;
-  if (was !== !!user) location.reload();
+// Only a real sign-in or sign-out changes the page. Supabase also reports the existing session on
+// every load and on token refresh; reacting to those caused an endless reload ("blinking").
+sb.auth.onAuthStateChange((ev) => {
+  if (ev === "SIGNED_OUT" && started) setTimeout(() => location.reload(), 0);
+  else if (ev === "SIGNED_IN" && !started) setTimeout(boot, 0);
 });
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -453,6 +455,8 @@ async function start() {
   ]);
   status = st.data; trips = tr.data || [];
   renderStatus(); renderTrips();
+  const failed = [st, tr, fu, mt, sl].find((r) => r.error);
+  if (failed) $("updated").textContent = "Couldn't load everything: " + failed.error.message;
   const yearFuel = renderFuel(fu.data || []);
   renderService(mt.data || [], sl.data || []);
 
