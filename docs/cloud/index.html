@@ -390,6 +390,14 @@ function niceMax(v) {
   const p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
   return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
 }
+/** Round tick values (steps of 1, 2, 2.5 or 5 × 10^k) covering lo..hi. */
+function niceTicks(lo, hi, target = 4) {
+  const raw = (hi - lo) / target || 1, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+  const step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, out = [];
+  for (let v = a; v <= b + step / 1e6; v += step) out.push(+v.toFixed(6));
+  return out;
+}
 const tickFmt = (v) => v >= 10000 ? Math.round(v / 1000) + "K" : Math.round(v).toLocaleString("en-IN");
 function tableHtml(rows, headA, headB) {
   return `<details class="table"><summary>Data table</summary><table><tr><th>${headA}</th><th>${headB}</th></tr>${rows.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table></details>`;
@@ -402,12 +410,12 @@ function columnChart(id, items, { unit = "", fmt = (v) => tickFmt(v) + unit, hea
     const el = $(id); if (!el || el.offsetParent === null) return;
     if (!items.length || items.every((i) => !i.value)) { el.innerHTML = `<div class="empty">No data for this period yet.</div>`; return; }
     const W = el.clientWidth, H = height, padL = 40, padB = 22, padT = 18;
-    const max = niceMax(Math.max(...items.map((i) => i.value)));
+    const tk = niceTicks(0, Math.max(...items.map((i) => i.value))), max = tk.at(-1);
     const band = (W - padL) / items.length, bw = Math.max(2, Math.min(24, band * 0.62));
     const y = (v) => padT + (H - padT - padB) * (1 - v / max);
     let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(head)} chart">`;
-    for (let k = 0; k <= 4; k++) {
-      const v = (max / 4) * k, yy = y(v);
+    for (const v of tk) {
+      const yy = y(v);
       s += `<line class="gridline" x1="${padL}" x2="${W}" y1="${yy}" y2="${yy}"/><text x="${padL - 6}" y="${yy + 4}" text-anchor="end">${tickFmt(v)}</text>`;
     }
     const every = Math.ceil(items.length / Math.max(1, Math.floor((W - padL) / 44)));
@@ -441,13 +449,13 @@ function lineChart(id, points, { min = 0, max = null, fmt = (v) => Math.round(v)
     const el = $(id); if (!el || el.offsetParent === null) return;
     if (points.length === 0) { el.innerHTML = `<div class="empty">No data for this period yet.</div>`; return; }
     const W = el.clientWidth, H = height, padL = 40, padB = 22, padT = 16, padR = 10;
-    const hi = max ?? niceMax(Math.max(...points.map((p) => p.value)));
-    const lo = min;
+    const tk = niceTicks(min, max ?? Math.max(...points.map((p) => p.value)));
+    const lo = tk[0], hi = tk.at(-1);
     const x = (i) => points.length === 1 ? (padL + W - padR) / 2 : padL + (W - padL - padR) * (i / (points.length - 1));
     const y = (v) => padT + (H - padT - padB) * (1 - (v - lo) / (hi - lo || 1));
     let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(head)} chart">`;
-    for (let k = 0; k <= 4; k++) {
-      const v = lo + ((hi - lo) / 4) * k, yy = y(v);
+    for (const v of tk) {
+      const yy = y(v);
       s += `<line class="gridline" x1="${padL}" x2="${W - padR}" y1="${yy}" y2="${yy}"/><text x="${padL - 6}" y="${yy + 4}" text-anchor="end">${fmt(v)}</text>`;
     }
     const pts = points.map((p, i) => [x(i), y(p.value)]);
@@ -519,7 +527,7 @@ function renderDashboard() {
     [km(cur.dist), "Distance", delta(cur.dist, prev.dist, span)],
     [hm(cur.mins), "Time driving", delta(cur.mins, prev.mins, span)],
     [cur.count, "Trips", delta(cur.count, prev.count, span)],
-    [cur.score != null ? Math.round(cur.score) : "—", "Avg drive score", cur.score != null && prev.score != null ? `${cur.score >= prev.score ? "▲" : "▼"} from ${Math.round(prev.score)}` : ""],
+    [cur.score != null ? Math.round(cur.score) : "—", "Avg drive score", cur.score != null && prev.score != null ? (Math.round(cur.score) === Math.round(prev.score) ? "same as before" : `${cur.score > prev.score ? "▲" : "▼"} from ${Math.round(prev.score)}`) : ""],
     [cur.spend ? inr(cur.spend) : "—", "Fuel spend", delta(cur.spend, prev.spend, span)],
     [costKm ? "₹" + costKm.toFixed(2) : (avgSpeed ? Math.round(avgSpeed) + " km/h" : "—"), costKm ? "Cost per km" : "Avg moving speed", costKm && avgSpeed ? `avg ${Math.round(avgSpeed)} km/h moving` : ""],
   ].map(([v, l, d]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="l">${l}</div><div class="d">${esc(d)}</div></div>`).join("");
@@ -711,9 +719,9 @@ function renderFuel() {
     return { label: m.toLocaleDateString("en-IN", { month: "short" }), tipLabel: m.toLocaleDateString("en-IN", { month: "long", year: "numeric" }), value: sum(f, (x) => x.litres * x.price_per_l), sub: f.length ? `${f.length} fill${f.length > 1 ? "s" : ""} · ${sum(f, (x) => x.litres).toFixed(1)} L` : "" };
   }), { fmt: (v) => inr(v), head: "Spend" });
   lineChart("kmplChart", eco.legs.map((l) => ({ label: dateOf(l.at.time), value: l.kmpl, sub: `${km(l.km)} on that tank` })),
-    { min: 0, fmt: (v) => v.toFixed(1), head: "km/l" });
+    { min: 0, fmt: (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1)), head: "km/l" });
   lineChart("priceChart", [...fuel].sort((a, b) => new Date(a.time) - new Date(b.time)).map((f) => ({ label: dateOf(f.time), value: f.price_per_l, sub: `${f.litres.toFixed(1)} L` })),
-    { min: Math.floor(Math.min(...fuel.map((f) => f.price_per_l), 100) / 10) * 10 - 10, max: Math.ceil(Math.max(...fuel.map((f) => f.price_per_l), 100) / 10) * 10 + 5, fmt: (v) => "₹" + Math.round(v), head: "Price per litre" });
+    { min: Math.min(...fuel.map((f) => f.price_per_l), 100) - 3, max: Math.max(...fuel.map((f) => f.price_per_l), 100) + 2, fmt: (v) => "₹" + Math.round(v), head: "Price per litre" });
 
   const kmplAt = new Map(eco.legs.map((l) => [l.at, l.kmpl]));
   const prevOdo = new Map(); sorted.forEach((f, i) => prevOdo.set(f, i > 0 ? f.odometer_km - sorted[i - 1].odometer_km : null));
